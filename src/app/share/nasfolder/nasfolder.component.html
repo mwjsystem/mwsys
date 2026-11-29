@@ -16,6 +16,9 @@
       <p>{{param.usage}}、NAS のフォルダを選んでください（この PC で最初に一度だけ）。</p>
       <p style="color: #666;">例：{{param.example}}（「ネットワーク」から NAS を開くか、割り当てたドライブから選びます）</p>
     }
+    @if (nassrv.requireTest) {
+      <p style="color: #c62828;">今は、名前に「TEST」が入ったフォルダ（例：asago出荷TEST）しか選べません（テスト環境・本番稼働の前）。</p>
+    }
     <p>現在の保存先：<b>{{folderName || '（未設定）'}}</b></p>
     @if (result) {
       <p [style.color]="result.startsWith('成功') ? '#2e7d32' : '#c62828'" style="white-space: pre-wrap;">{{result}}</p>

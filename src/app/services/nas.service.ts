@@ -21,6 +21,16 @@ const DB_NAME = 'mwsys-nas';
 const STORE = 'handles';
 
 /**
+ * カットオーバー（本番稼働）が済んだら true にしてデプロイする。
+ * false のあいだは本番環境でも、テスト環境と同じく「TEST」の入ったフォルダにしか保存しない
+ * （プロトタイプとして使ってもらう間に、現行の NAS のフォルダへ書いてしまわないように）
+ */
+const CUTOVER_DONE = false;
+
+/** フォルダ名に TEST（大文字・小文字・全角を問わない）が入っているか */
+const hasTest = (name: string): boolean => /test|ｔｅｓｔ/i.test(name);
+
+/**
  * LAN（VPN 含む）内の NAS などのフォルダへ、ブラウザから直接ファイルを保存する。
  * File System Access API を使うため Chrome / Edge のみ（https または localhost）。
  *   ・用途（key。例: 'ship' = 出荷）ごとに、各 PC で最初に一度フォルダを選ぶ。選んだフォルダはブラウザ内（IndexedDB）に記憶する
@@ -37,6 +47,20 @@ export class NasService {
     return typeof window.showDirectoryPicker === 'function';
   }
 
+  /** テスト環境（または本番稼働前）で、フォルダ名に TEST が入っていることを求めるか */
+  get requireTest(): boolean {
+    return localStorage.getItem('MWSYS_DB') != null || !CUTOVER_DONE;
+  }
+
+  /** TEST が要るのに、フォルダ名に入っていなければエラー */
+  private checkTest(dir: FileSystemDirectoryHandle): void {
+    if (this.requireTest && !hasTest(dir.name)) {
+      const env = localStorage.getItem('MWSYS_DB') != null ? 'テスト環境' : '本番稼働の前';
+      throw new Error(env + 'なので、名前に「TEST」が入ったフォルダにしか保存できません（選んだフォルダ「' + dir.name
+        + '」）。設定メニューのフォルダの設定で、TEST の入ったフォルダ（例: asago出荷TEST）を選び直してください');
+    }
+  }
+
   /** フォルダを選んで、用途 key のフォルダとして記憶する。キャンセルしたときは undefined */
   async pick(key: string): Promise<FileSystemDirectoryHandle | undefined> {
     if (!this.supported) {
@@ -44,6 +68,7 @@ export class NasService {
     }
     try {
       const dir = await window.showDirectoryPicker!({ id: 'mwsys-' + key, mode: 'readwrite' });
+      this.checkTest(dir);
       await this.idb('readwrite', s => s.put(dir, key));
       return dir;
     } catch (e) {
@@ -71,6 +96,8 @@ export class NasService {
         : key == 'hikae' ? '納品書控フォルダ（この PC）' : '出荷フォルダ（NAS）';
       throw new Error('保存先のフォルダが設定されていません（設定メニューの「' + name + 'の設定」で選んでください）');
     }
+    // 前に選んであったフォルダも、保存のたびに確かめる（テスト環境と本番を切り替えたとき・本番稼働の前）
+    this.checkTest(dir);
     const mode: PermissionMode = { mode: 'readwrite' };
     if (await dir.queryPermission(mode) != 'granted' && await dir.requestPermission(mode) != 'granted') {
       throw new Error('保存先のフォルダ「' + dir.name + '」への書き込みが許可されませんでした');
