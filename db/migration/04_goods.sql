@@ -42,6 +42,22 @@ SELECT set_config('mig.comp', :'comp', true) AS "会社ID";
 CREATE TEMP TABLE mig_goods_result (tbl text, item text, n bigint, cols text) ON COMMIT DROP;
 CREATE TEMP TABLE mig_goods_diff (tbl text, keyval text, col text, old_val text, new_val text) ON COMMIT DROP;
 
+-- 同じ値か（見た目だけの違いは同じとみなす: 前後の空白・全角空白・改行、NULL と空文字、10.00 と 10）
+-- 同じなら新システムの値をそのまま残す（書き方を現行に合わせて変えない）
+CREATE OR REPLACE FUNCTION pg_temp.mig_same(a text, b text) RETURNS boolean AS $f$
+  SELECT CASE WHEN x IS NULL AND y IS NULL THEN true
+              WHEN x IS NULL OR y IS NULL THEN false
+              WHEN x ~ '^-?[0-9]+(\.[0-9]+)?$' AND y ~ '^-?[0-9]+(\.[0-9]+)?$' THEN x::numeric = y::numeric
+              ELSE x = y END
+    FROM (SELECT nullif(regexp_replace(a, '^[\s　]+|[\s　]+$', '', 'g'), ''),
+                 nullif(regexp_replace(b, '^[\s　]+|[\s　]+$', '', 'g'), '')) t(x, y)
+$f$ LANGUAGE sql IMMUTABLE;
+
+-- 数字として読めれば数値（読めなければ NULL）
+CREATE OR REPLACE FUNCTION pg_temp.mig_num(a text) RETURNS numeric AS $f$
+  SELECT CASE WHEN x ~ '^-?[0-9]+(\.[0-9]+)?$' THEN x::numeric END FROM (SELECT btrim(a)) t(x)
+$f$ LANGUAGE sql IMMUTABLE;
+
 DO $$
 DECLARE
   comp   smallint := current_setting('mig.comp')::smallint;
@@ -96,15 +112,22 @@ BEGIN
     END IF;
 
     joinc := (SELECT string_agg(format('d.%1$I = s.%1$I', k), ' AND ') FROM unnest(keys) k);
-    -- 上書きする値。msgoods.tkbn（中止区分）は、現行が中止（9）なら 9、現行が通常（0）で新システムが 9 なら 0、
-    -- それ以外（新システムで 1 発注専用・2 在庫管理用にしたもの）は新システムの値のまま
+    -- 上書きする値（2026-11-28 リハーサル 1 回目で決めた方針）
+    --   msgoods.tkbn（中止区分）: 現行が中止（9）なら 9。それ以外は新システムの値のまま（新システムで廃盤・発注専用などにしたものを戻さない）
+    --   msgoods.gskbn（数量区分）: 新システムの値のまま（新システムで非在庫などにしたものを戻さない）
+    --   どちらも新システムが空なら現行の値
+    --   msgtanka の単価・原価・税率（tanka1〜9・cost・genka・taxrate）: 現行が 0（か空）で新システムに値があれば新システムのまま
     CREATE TEMP TABLE IF NOT EXISTS mig_setexpr (col text, expr text);
     TRUNCATE mig_setexpr;
     INSERT INTO mig_setexpr SELECT x, format('s.%I', x) FROM unnest(setcols) x;
     IF t = 'msgoods' THEN
-      UPDATE mig_setexpr SET expr = 'CASE WHEN s.tkbn = ''9'' THEN ''9'' WHEN d.tkbn = ''9'' THEN s.tkbn ELSE d.tkbn END' WHERE col = 'tkbn';
+      UPDATE mig_setexpr SET expr = 'CASE WHEN trim(s.tkbn::text) = ''9'' THEN s.tkbn WHEN nullif(trim(d.tkbn::text), '''') IS NULL THEN s.tkbn ELSE d.tkbn END' WHERE col = 'tkbn';
+      UPDATE mig_setexpr SET expr = 'CASE WHEN nullif(trim(d.gskbn::text), '''') IS NULL THEN s.gskbn ELSE d.gskbn END' WHERE col = 'gskbn';
+    ELSIF t = 'msgtanka' THEN
+      UPDATE mig_setexpr SET expr = format('CASE WHEN coalesce(pg_temp.mig_num(s.%1$I::text), 0) = 0 AND coalesce(pg_temp.mig_num(d.%1$I::text), 0) <> 0 THEN d.%1$I ELSE s.%1$I END', col)
+       WHERE col ~ '^(tanka[0-9]|cost|genka|taxrate)$';
     END IF;
-    diffc := (SELECT string_agg(format('d.%I IS DISTINCT FROM (%s)', col, expr), ' OR ') FROM mig_setexpr);
+    diffc := (SELECT string_agg(format('NOT pg_temp.mig_same(d.%I::text, (%s)::text)', col, expr), ' OR ') FROM mig_setexpr);
 
     EXECUTE format('ALTER TABLE %I DISABLE TRIGGER USER', t);
 
@@ -113,7 +136,7 @@ BEGIN
       EXECUTE format(
         'INSERT INTO mig_goods_diff SELECT %L, concat_ws(''/'', %s), %L, d.%I::text, (%s)::text
            FROM %I d JOIN mig_%s s ON %s
-          WHERE d.id = $1 AND d.%I IS DISTINCT FROM (%s)
+          WHERE d.id = $1 AND NOT pg_temp.mig_same(d.%I::text, (%s)::text)
           LIMIT 2000',
         t, (SELECT string_agg(format('d.%I', k), ', ') FROM unnest(keys) k), c, c, e, t, t, joinc, c, e) USING comp;
     END LOOP;
@@ -122,7 +145,7 @@ BEGIN
     IF array_length(setcols, 1) > 0 THEN
       EXECUTE format('UPDATE %I d SET %s%s%s FROM mig_%s s WHERE d.id = $1 AND %s AND (%s)',
         t,
-        (SELECT string_agg(format('%I = %s', col, expr), ', ') FROM mig_setexpr),
+        (SELECT string_agg(format('%1$I = CASE WHEN pg_temp.mig_same(d.%1$I::text, (%2$s)::text) THEN d.%1$I ELSE %2$s END', col, expr), ', ') FROM mig_setexpr),
         CASE WHEN has_upd_at THEN ', updated_at = now()' ELSE '' END,
         CASE WHEN has_upd_by THEN ', updated_by = ''migration''' ELSE '' END,
         t, joinc, diffc) USING comp;

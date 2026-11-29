@@ -5,8 +5,8 @@
 -- 実行例: psql -X -v schema=test -v comp=1 -f 05_finish.sql
 --
 -- 行うこと
---   1. 採番（trnumber）を、投入した伝票の最大の番号以上にする（小さくはしない。無い種別は作る）
---        jdenno 受注（返品の +20000000 / +30000000 は除く）/ hdenno 発注 / sdenno 仕入 / mdenno 移動
+--   1. 採番（trnumber）を、投入した伝票の最大の番号（1000 万未満）の次の 10 万の区切りにする（無い種別は作る）
+--        jdenno 受注 / hdenno 発注 / sdenno 仕入 / mdenno 移動
 --        ndenno 入金 / tdenno 展開 / cdenno 在庫調整 / gdenno 発注外入荷（idenno 請求は 02_after_load.sql）
 --   2. 表ごとの件数（会社ごと）・日付の範囲
 --   3. Amazon・新極真まわりの確認
@@ -28,27 +28,51 @@ BEGIN;
 SET LOCAL search_path TO :"schema";
 
 -- 1. 採番
+--    新システムで採った番号と分かるように、伝票の最大の番号の次の 10 万の区切りにする（例: 最大 3,6xx,xxx → 3,700,000）
+--    1000 万以上の番号は数えない（現行で以前、受注取込を 1000 万台で採番していた。返品の +2000 万・+3000 万も）
+--    test の期間に新システムで採った番号（今の番号）より小さくなることもある（その期間の伝票は 00_clear で消している）
 CREATE TEMP TABLE mig_num ON COMMIT DROP AS
-SELECT 'jdenno' AS type, (SELECT max(denno) FROM trjyuden WHERE id = :comp AND denno < 20000000) AS maxno
-UNION ALL SELECT 'hdenno', (SELECT max(denno) FROM trhatden WHERE id = :comp)
-UNION ALL SELECT 'sdenno', (SELECT max(denno) FROM trsiiden WHERE id = :comp)
-UNION ALL SELECT 'mdenno', (SELECT max(denno) FROM trmovsub WHERE id = :comp)
-UNION ALL SELECT 'ndenno', (SELECT max(denno) FROM trnyuden WHERE id = :comp)
-UNION ALL SELECT 'tdenno', (SELECT max(denno) FROM trtenden WHERE id = :comp)
-UNION ALL SELECT 'cdenno', (SELECT max(denno) FROM trchoden WHERE id = :comp)
-UNION ALL SELECT 'gdenno', (SELECT max(denno) FROM trhgnden WHERE id = :comp);
+SELECT x.type, x.maxno, (floor(coalesce(x.maxno, 0) / 100000) + 1)::bigint * 100000 AS newno
+  FROM (
+        SELECT 'jdenno' AS type, (SELECT max(denno) FROM trjyuden WHERE id = :comp AND denno < 10000000) AS maxno
+        UNION ALL SELECT 'hdenno', (SELECT max(denno) FROM trhatden WHERE id = :comp AND denno < 10000000)
+        UNION ALL SELECT 'sdenno', (SELECT max(denno) FROM trsiiden WHERE id = :comp AND denno < 10000000)
+        UNION ALL SELECT 'mdenno', (SELECT max(denno) FROM trmovsub WHERE id = :comp AND denno < 10000000)
+        UNION ALL SELECT 'ndenno', (SELECT max(denno) FROM trnyuden WHERE id = :comp AND denno < 10000000)
+        UNION ALL SELECT 'tdenno', (SELECT max(denno) FROM trtenden WHERE id = :comp AND denno < 10000000)
+        UNION ALL SELECT 'cdenno', (SELECT max(denno) FROM trchoden WHERE id = :comp AND denno < 10000000)
+        UNION ALL SELECT 'gdenno', (SELECT max(denno) FROM trhgnden WHERE id = :comp AND denno < 10000000)
+       ) x;
 
-SELECT n.type AS 種別, t.curnum AS 今の番号, n.maxno AS 伝票の最大,
-       CASE WHEN t.curnum IS NULL THEN '作る' WHEN t.curnum < n.maxno THEN '合わせる' ELSE 'そのまま' END AS 処理
+SELECT n.type AS 種別, t.curnum AS 今の番号, n.maxno AS "伝票の最大（1000 万未満）", n.newno AS 新しい番号
   FROM mig_num n LEFT JOIN trnumber t ON t.id = :comp AND t.type = n.type
  ORDER BY n.type;
 
 INSERT INTO trnumber (id, type, curnum)
-SELECT :comp, n.type, coalesce(n.maxno, 0) FROM mig_num n
+SELECT :comp, n.type, n.newno FROM mig_num n
  WHERE NOT EXISTS (SELECT 1 FROM trnumber t WHERE t.id = :comp AND t.type = n.type);
-UPDATE trnumber t SET curnum = n.maxno
+UPDATE trnumber t SET curnum = n.newno
   FROM mig_num n
- WHERE t.id = :comp AND t.type = n.type AND n.maxno IS NOT NULL AND t.curnum < n.maxno;
+ WHERE t.id = :comp AND t.type = n.type;
+
+-- 1b. Amazon（408223）の PO: 現行は 1 行目の明細備考（mbikou → trjyumei.mmemo）に入れていた。
+--     新システムの受注取込・出荷は受注伝票の cusden（客先伝票番号）で見るので、cusden が空なら写す（先頭の「PO」「:」は取る）
+ALTER TABLE trjyuden DISABLE TRIGGER USER;
+UPDATE trjyuden j
+   SET cusden = x.po
+  FROM (SELECT DISTINCT ON (m.denno) m.denno,
+               nullif(btrim(regexp_replace(coalesce(m.mmemo, ''), '^[\s　]*PO[\s　]*[:：]?[\s　]*', '', 'i'), E' \t\r\n　'), '') AS po
+          FROM trjyumei m
+         WHERE m.id = :comp
+           AND m.denno IN (SELECT denno FROM trjyuden WHERE id = :comp AND trim(mcode) = '408223')
+         ORDER BY m.denno, m.line) x   -- 1 行目（行番号のいちばん小さい行）
+ WHERE j.id = :comp AND j.denno = x.denno AND trim(j.mcode) = '408223'
+   AND nullif(trim(j.cusden), '') IS NULL AND x.po IS NOT NULL;
+ALTER TABLE trjyuden ENABLE TRIGGER USER;
+-- 確認: 新しい Amazon の受注 5 件の PO と 1 行目の明細備考
+SELECT j.denno, j.day, j.cusden AS "PO(cusden)",
+       (SELECT m.mmemo FROM trjyumei m WHERE m.id = j.id AND m.denno = j.denno ORDER BY m.line LIMIT 1) AS "1 行目の明細備考"
+  FROM trjyuden j WHERE j.id = :comp AND trim(j.mcode) = '408223' ORDER BY j.day DESC, j.denno DESC LIMIT 5;
 
 -- 4. 操作ログのシーケンス
 SELECT setval(pg_get_serial_sequence('tropelog', 'sequ'), (SELECT max(sequ) FROM tropelog));

@@ -33,11 +33,11 @@
 | trhatden.csv / trhatmei.csv | trhatden / trhatmei | hatden_1.sql / hatmei_1.sql | |
 | trhgnden.csv | trhgnden（発注外入荷） | inzai_1.sql | |
 | trjyuden.csv | trjyuden | jyuden_1.sql | 返品は +20000000（一部 +30000000） |
-| trjyumei1〜3.csv | trjyumei | jyumei_1.sql | denno の範囲を分けて 3 回出す |
+| trjyumei1.csv / trjyumei2.csv | trjyumei | jyumei_1.sql | denno の範囲を分けて 2 回出す（3200000 未満 / 以上。trjyumei3 は使わない） |
 | trsiiden.csv / trsiimei.csv | trsiiden / trsiimei | siiden_1.sql / siimei_1.sql | |
 | trmovsub.csv / trmovden.csv | trmovsub / trmovden | movsub_1.sql / movden_1.sql | movden は旧 SQL の and/or の優先順位の誤りを直した |
 | trtenden.csv | trtenden | tenden_1.sql | |
-| trzaiko1.csv | trzaiko | zaiko_1.sql | 2023-07-01 以降だけ（旧 SQL のまま。2026-11-27 確認済み） |
+| trzaiko1.csv / trzaiko2.csv / trzaiko3.csv | trzaiko | zaiko_1.sql | 日付で 3 回出す（1: 2000-01-01〜2014-12-31、2: 2015-01-01〜2023-06-30、3: 2023-07-01 以降）。受注残は全期間の受注−出荷の合計なので、古い分も要る（2026-11-29 決定） |
 | trseikyu.csv | trseikyu（trseikyu_load 経由） | seikyu_1.sql | |
 | trnyuden.csv / trnyusub.csv | trnyuden / trnyusub | `work\移行用SQL\入金伝票.xlsm` | ID 1 だけで出す |
 | （CSV なし） | trjyumzai（受注明細の構成品） | 05_finish.sql で作る | 現行に無い。投入した受注明細と msgzai から（旧 trjyumzai.sql と同じ条件） |
@@ -52,7 +52,11 @@
   06 は test が 00TMP のときは public のグループを残す）。test・public のどちらで付け直してもよい。
 - 品目グループマスタ（msggroup）は現行に無いので、00〜05 は触らない。リハーサル中は test でグループを作り・付け直し、
   06 で public に写す（主キーで上書き・追加。public にだけあるグループは残す）。
-- 中止区分 tkbn: 現行の 1 中止 → 9 廃盤。新システムで 1 発注専用・2 在庫管理用にした品番は、現行が中止にならない限りそのまま。
+- 中止区分 tkbn: 現行の 1 中止 → 9 廃盤。それ以外は新システムの値のまま（新システムで廃盤・発注専用・在庫管理用にしたものを戻さない）。
+- 数量区分 gskbn: 新システムの値のまま（新システムが空のときだけ現行の値）。
+- 単価・原価・税率（tanka1〜9・cost・genka・taxrate）: 現行が 0 で新システムに値があれば新システムのまま。それ以外は現行で上書き。
+- 前後の空白・NULL と空文字・10.00 と 10 のような見た目だけの違いは、同じとみなして新システムの値を残す。
+  （以上 2026-11-28 リハーサル 1 回目の dry の結果で決めた）
 - 現行の kana・subname・分類（dbun・sbun・tbun）・fcode・fmemo・備考・kakuho・konpo などは移さない（必要な列があれば goods_1.sql に足す）。
 - 単価（msgtanka）は id・品番・採用日、構成品（msgzai）は id・品番・構成品番で突き合わせる。
 
@@ -78,11 +82,13 @@
 | 2 | 現行から CSV を出す（oracle/*.sql、入金伝票.xlsm） | `C:\temp\<日付>\` に置く | |
 | 3 | 会社の伝票・仕入先を消す | `psql -X -v schema=test -v comp=1 -f 00_clear.sql` | |
 | 4 | 受け皿の表を作る・操作ログのトリガーを止める | `psql -X -v schema=test -f 01_before_load.sql` | |
-| 5 | CSV を入れる | `.\load.ps1 -CsvDir C:\temp\<日付> -Schema test -Comp 1` | |
+| 5 | CSV を入れる（マスタだけ） | `.\load.ps1 -CsvDir C:\temp\<日付> -Schema test -Comp 1 -Only msgoods,msgtanka,msgzai,msmember,msmadr,msvendor` | |
+| 5a | 商品マスタの差分（まず確認 → 更新）。伝票の明細は品番が msgoods にないと入らない（外部キー）ので、伝票より先に | `psql -X -v schema=test -v comp=1 -v dry=1 -f 04_goods.sql` → `psql -X -v schema=test -v comp=1 -f 04_goods.sql` | |
+| 5a' | 顧客マスタの洗い替え（1 回目）。受注伝票は顧客が msmember にないと入らない（外部キー）ので、伝票より先に | `psql -X -v schema=test -v comp=1 -f 03_member.sql` | |
+| 5b | CSV を入れる（伝票） | `.\load.ps1 -CsvDir C:\temp\<日付> -Schema test -Comp 1 -Only trchoden,trgtana1,trhatden,trhatmei,trhgnden,trjyuden,trjyumei1,trjyumei2,trjyumei3,trsiiden,trsiimei,trmovsub,trmovden,trtenden,trzaiko1,trzaiko2,trzaiko3,trseikyu,trnyuden,trnyusub` | |
 | 6 | 請求・入金の付け直し・受注明細の USD 原価を円に | `psql -X -v schema=test -v comp=1 -f 02_after_load.sql` | |
-| 7 | 顧客マスタの洗い替え | `psql -X -v schema=test -v comp=1 -f 03_member.sql` | |
-| 8 | 商品マスタの差分（まず確認） | `psql -X -v schema=test -v comp=1 -v dry=1 -f 04_goods.sql` | |
-| 9 | 商品マスタの差分（更新） | `psql -X -v schema=test -v comp=1 -f 04_goods.sql` | |
+| 7 | 顧客マスタの洗い替え（2 回目。入れた受注伝票から補完） | `psql -X -v schema=test -v comp=1 -f 03_member.sql` | |
+| 8・9 | （5a に移した） | | |
 | 10 | 採番・受注明細の構成品・件数の確認 | `psql -X -v schema=test -v comp=1 -f 05_finish.sql` | |
 | 11 | 補足のデータ | `public_sql_20261029\20261101_msmember_webid_public.sql`（webid は 03 で戻すが、member.xlsx が新しければ流す。先頭の `SET search_path` を test に） | |
 | 12 | test の画面で確認（下の「確認項目」） | | |
@@ -154,10 +160,10 @@ public の商品マスタに test より新しい手入力がある場合（サ�
 | jyuden_2.sql・jyumei_2.sql | 返品は denku > 0 で +20000000（5048394・5046281 だけ +30000000） |
 | jyumei_1/2.sql 共通 | 原価は外貨のまま出し、02 が msrate で円にする。通貨は仕入区分 sbun の海外（ID 1 は 1、ID 32 は 2）を USD |
 | jyumei_2.sql | denno で分けない（trjyumei1.csv の 1 本。多ければ分けて trjyumei2/3.csv に） |
-| zaiko_2.sql・tana_2.sql | 倉庫の絞り込みなし。在庫は 2023-07-01 以降。tana は旧 tana2.sql の条件 id = 2 を 32 に直した |
+| zaiko_2.sql・tana_2.sql | 倉庫の絞り込みなし。在庫はマーシャルと同じく日付で 3 本（trzaiko1/2/3.csv）。tana は旧 tana2.sql の条件 id = 2 を 32 に直した |
 | goods_2.sql | 追加する商品のグループ 00TMP を、新 ID 2 の商品グループマスタに先に作っておく |
 
-- 抽出する CSV の名前はマーシャルと同じ。ただし trjyuden2.csv・trgtana2.csv・trzaiko2.csv（load.ps1 は -Comp 2 のときだけこれを使う）
+- 抽出する CSV の名前はマーシャルと同じ。ただし trjyuden2.csv・trgtana2.csv（load.ps1 は -Comp 2 のときだけこれを使う）。在庫は両社とも trzaiko1/2/3.csv（日付の範囲で分ける。会社ごとに CSV のフォルダを分ける）
 - 03_member.sql の Amazon の固定値は id 1 のときだけ
 - 00〜05 はすべて `-v comp=2` / `-Comp 2`。マーシャル（id 1）の行には触らない
 - 00_clear.sql は id = 2 の伝票を消す。マーシャルの移行時に残っていたテスト用の id 2 の行もここで消える

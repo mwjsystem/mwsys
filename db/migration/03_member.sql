@@ -4,12 +4,13 @@
 --
 -- 実行例: psql -X -v schema=test -v comp=1 -f 03_member.sql
 --
--- 前提: 00_clear → 01_before_load → load.ps1（msmember.csv → mig_msmember、msmadr.csv → mig_msmadr、
---       受注伝票 trjyuden も投入済み）→ 02_after_load の後に実行する（最新の受注伝票から補完するため）
+-- 前提: 00_clear → 01_before_load → load.ps1（msmember.csv → mig_msmember、msmadr.csv → mig_msmadr）
+--   2 回流す。1 回目は伝票を入れる前（受注伝票が顧客を外部キーで指すので、先に顧客をそろえる）。
+--   2 回目は伝票を入れて 02_after_load の後（最新の受注伝票から補完するため）。
 --
 -- 行うこと（1 つのトランザクション。何度実行してもよい）
 --   1. いまの新システムの顧客（id = comp）を mig_msmember_prev / mig_msmadr_prev に控える（毎回作り直す）
---   2. msmadr・msmember の id = comp を消し、現行の CSV から入れ直す（洗い替え）
+--   2. msmadr・msmember を現行の CSV で上書き・追加し、CSV に無い住所・顧客を消す（洗い替え。伝票が指す顧客は残す）
 --   3. 現行に無い項目を補完する
 --      a. 最新の受注伝票（受注先 = 顧客コード、取消・返品を除き、受注日・伝票番号の新しい順で 1 件）から
 --           hcode 配送 / tcode 内勤担当 / jcode 受注方法 / shobunrui 小分類
@@ -65,12 +66,10 @@ COMMENT ON TABLE mig_msmadr_prev   IS 'データ移行用: 洗い替え前の顧
 -- ---------------------------------------------------------------------
 -- 2. 洗い替え
 -- ---------------------------------------------------------------------
+-- 受注伝票などが顧客を外部キーで指しているので、消して入れ直すのではなく、主キー（id・mcode）で上書き・追加し、
+-- CSV に無い顧客・住所だけを最後に消す（2026-11-28 リハーサル 1 回目で変更）
 ALTER TABLE msmadr   DISABLE TRIGGER USER;
 ALTER TABLE msmember DISABLE TRIGGER USER;
-
-DELETE FROM msmadr   WHERE id = :comp;
-DELETE FROM msmember WHERE id = :comp;
--- ここで外部キーの違反になるときは、msmember を参照している表（伝票以外）がある。表の名前を知らせてください
 
 -- 最新の受注伝票（受注先ごと）
 CREATE TEMP TABLE mig_lastjyu ON COMMIT DROP AS
@@ -121,8 +120,21 @@ SELECT
   LEFT JOIN mig_lastjyu l        ON l.mcode = trim(s.mcode)
   LEFT JOIN mig_lastbun bs       ON bs.mcode = trim(s.mcode) AND NOT bs.chokuso
   LEFT JOIN mig_lastbun bc       ON bc.mcode = trim(s.mcode) AND bc.chokuso
- WHERE s.id = :comp;
--- 主キー違反で止まるときは、現行の顧客コードが前後の空白違いで重なっている（CSV を確認）
+ WHERE s.id = :comp
+ON CONFLICT (id, mcode) DO UPDATE SET
+    sei = EXCLUDED.sei, mei = EXCLUDED.mei, kana = EXCLUDED.kana, tankakbn = EXCLUDED.tankakbn, mtax = EXCLUDED.mtax,
+    pcode = EXCLUDED.pcode, hcode = EXCLUDED.hcode, daibunrui = EXCLUDED.daibunrui, chubunrui = EXCLUDED.chubunrui,
+    tcode1 = EXCLUDED.tcode1, tcode = EXCLUDED.tcode, sptnkbn = EXCLUDED.sptnkbn, del = EXCLUDED.del,
+    dmemo = EXCLUDED.dmemo, memo = EXCLUDED.memo, torikbn = EXCLUDED.torikbn, sime = EXCLUDED.sime, site = EXCLUDED.site,
+    inday = EXCLUDED.inday, scde = EXCLUDED.scde, sscode = EXCLUDED.sscode,
+    mail = EXCLUDED.mail, mail2 = EXCLUDED.mail2, mail3 = EXCLUDED.mail3, mail4 = EXCLUDED.mail4, mail5 = EXCLUDED.mail5,
+    updated_at = EXCLUDED.updated_at, lday = EXCLUDED.lday, updated_by = EXCLUDED.updated_by,
+    shobunrui = EXCLUDED.shobunrui, htime = EXCLUDED.htime, ryoate = EXCLUDED.ryoate, ntype = EXCLUDED.ntype,
+    tntype = EXCLUDED.tntype, webid = EXCLUDED.webid,
+    mtgt1 = EXCLUDED.mtgt1, mtgt2 = EXCLUDED.mtgt2, mtgt3 = EXCLUDED.mtgt3, mtgt4 = EXCLUDED.mtgt4, mtgt5 = EXCLUDED.mtgt5,
+    jcode = EXCLUDED.jcode, gadr = EXCLUDED.gadr, jan = EXCLUDED.jan, seikyuu = EXCLUDED.seikyuu;
+-- 「ON CONFLICT DO UPDATE command cannot affect row a second time」で止まるときは、
+-- 現行の顧客コードが前後の空白違いで重なっている（CSV を確認）
 
 -- 3c. Amazon（受注取込と同じ値。frmamazon/amazon.service.ts の AMZ_*）
 UPDATE msmember m
@@ -132,9 +144,50 @@ UPDATE msmember m
        jcode  = '10'
  WHERE m.id = :comp AND m.mcode = '408223' AND :comp = 1;  -- Amazon の取引はマーシャル（id 1）だけ
 
--- 住所（列は msmadr と同じ。created/updated は CSV の値）
-INSERT INTO msmadr SELECT * FROM mig_msmadr WHERE id = :comp AND mcode IS NOT NULL;
+-- 住所（列は msmadr と同じ。created/updated は CSV の値）。主キーで上書き・追加し、CSV に無い住所を消す
 -- 顧客マスタに無い顧客の住所があると外部キー違反で止まる（memadr_1.sql は member と内部結合しているので通常は無い）
+CREATE TEMP TABLE mig_member_result (item text, n bigint) ON COMMIT DROP;
+DO $$
+DECLARE
+  comp smallint := current_setting('mig.comp')::smallint;
+  keys text[];
+  cols text;
+  setc text;
+  joinc text;
+  n bigint;
+BEGIN
+  SELECT array_agg(a.attname::text ORDER BY array_position(i.indkey, a.attnum)) INTO keys
+    FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+   WHERE i.indrelid = 'msmadr'::regclass AND i.indisprimary;
+  SELECT string_agg(format('%I', c.column_name), ', ' ORDER BY c.ordinal_position),
+         string_agg(format('%1$I = EXCLUDED.%1$I', c.column_name), ', ' ORDER BY c.ordinal_position) FILTER (WHERE c.column_name <> ALL (keys))
+    INTO cols, setc
+    FROM information_schema.columns c
+   WHERE c.table_schema = current_schema() AND c.table_name = 'msmadr' AND c.is_generated = 'NEVER';
+  EXECUTE format('INSERT INTO msmadr (%1$s) SELECT %1$s FROM mig_msmadr WHERE id = $1 AND mcode IS NOT NULL
+                  ON CONFLICT (%2$s) DO UPDATE SET %3$s', cols, array_to_string(keys, ', '), setc) USING comp;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  INSERT INTO mig_member_result VALUES ('住所: 上書き・追加', n);
+
+  joinc := (SELECT string_agg(format('s.%1$I = a.%1$I', k), ' AND ') FROM unnest(keys) k);
+  EXECUTE format('DELETE FROM msmadr a WHERE a.id = $1 AND NOT EXISTS (SELECT 1 FROM mig_msmadr s WHERE %s)', joinc) USING comp;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  INSERT INTO mig_member_result VALUES ('住所: CSV に無いので消した', n);
+
+  -- CSV に無い顧客を消す（受注伝票が指している顧客は残す。00_clear で伝票を消していれば普通は無い）
+  DELETE FROM msmember m
+   WHERE m.id = comp
+     AND NOT EXISTS (SELECT 1 FROM mig_msmember s WHERE s.id = m.id AND trim(s.mcode) = m.mcode)
+     AND NOT EXISTS (SELECT 1 FROM trjyuden j WHERE j.id = m.id AND j.mcode = m.mcode)
+     AND NOT EXISTS (SELECT 1 FROM msmadr a WHERE a.id = m.id AND a.mcode = m.mcode);
+  GET DIAGNOSTICS n = ROW_COUNT;
+  INSERT INTO mig_member_result VALUES ('顧客: CSV に無いので消した', n);
+  INSERT INTO mig_member_result
+  SELECT '顧客: CSV に無いが伝票・住所があるので残した', count(*) FROM msmember m
+   WHERE m.id = comp AND NOT EXISTS (SELECT 1 FROM mig_msmember s WHERE s.id = m.id AND trim(s.mcode) = m.mcode);
+END
+$$;
+-- ここで外部キーの違反になるときは、msmember / msmadr を参照している表（受注伝票以外）がある。エラーの表の名前を知らせてください
 
 -- ---------------------------------------------------------------------
 -- 4. 都道府県を分ける（旧 msmadr_UPDATE.sql）
@@ -161,7 +214,8 @@ UNION ALL SELECT '納品書タイプ ntype が空の顧客（取消を除く）'
 UNION ALL SELECT '新システムにしか無かった顧客（消えた）', count(*)::text FROM mig_msmember_prev p WHERE NOT EXISTS (SELECT 1 FROM msmember m WHERE m.id = :comp AND m.mcode = p.mcode)
 UNION ALL SELECT '新システムにしか無かった住所（消えた）', count(*)::text FROM mig_msmadr_prev p WHERE NOT EXISTS (SELECT 1 FROM msmadr a WHERE a.id = :comp AND a.mcode = p.mcode AND a.eda = p.eda)
 UNION ALL SELECT 'webid を戻した顧客', count(*)::text FROM msmember WHERE id = :comp AND nullif(webid, '') IS NOT NULL
-UNION ALL SELECT 'Amazon(408223) の住所 / うち備考 nmemo あり', (SELECT count(*) FROM msmadr WHERE id = :comp AND mcode = '408223') || ' / ' || (SELECT count(*) FROM msmadr WHERE id = :comp AND mcode = '408223' AND nullif(trim(nmemo), '') IS NOT NULL);
+UNION ALL SELECT 'Amazon(408223) の住所 / うち備考 nmemo あり', (SELECT count(*) FROM msmadr WHERE id = :comp AND mcode = '408223') || ' / ' || (SELECT count(*) FROM msmadr WHERE id = :comp AND mcode = '408223' AND nullif(trim(nmemo), '') IS NOT NULL)
+UNION ALL SELECT item, n::text FROM mig_member_result;
 
 -- 新システムにしか無かった顧客・住所（入れ直すか、現行に登録してから次のリハーサルで入れるか決める）
 SELECT 'msmember' AS 表, p.mcode, NULL::int AS eda, p.sei AS 名前, p.created_at, p.created_by

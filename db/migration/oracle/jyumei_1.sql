@@ -1,4 +1,4 @@
--- マーシャル（現行 ID 1 → 新 ID 1）用。work\移行用SQL\jyumei.sql の写し（元から ID 1 だけ）  出力: trjyumei1.csv / trjyumei2.csv / trjyumei3.csv（denno の範囲を分けて 3 回出す。下の where を書き換える）
+-- マーシャル（現行 ID 1 → 新 ID 1）用。work\移行用SQL\jyumei.sql の写し（元から ID 1 だけ）  出力: trjyumei1.csv（denno < 3200000）/ trjyumei2.csv（denno >= 3200000）（範囲を分けて 2 回出す。下の where を書き換える）
 select
     j.id
     , case 

@@ -12,7 +12,7 @@
 --   上書き   … 主キーで突き合わせて test の値で上書き・無ければ追加（public にだけある行は残す）: 商品（msgoods・msgtanka・msgzai）・品目グループ（msggroup）
 --             ただし商品グループ（msgoods.code）は、test が仮グループ 00TMP なら public のグループを残す（public で付け直したグループを戻さない）
 --             msgzai は test にある商品の、test に無い構成品の行を消す
---   採番（trnumber）… test の番号に合わせる（public の方が大きければそのまま）
+--   採番（trnumber）… test の番号にする（05_finish で 10 万の区切りにした番号）
 --   新システムだけの伝票（テスト期間の入力: 出荷キープ・未収・加工指示・棚卸入力・仕入チェック・受注履歴）は public でも消す
 -- 列は両方のスキーマにある列だけ（並びが違っても列名で当てる）。USER トリガーは止める。
 -- =====================================================================
@@ -139,10 +139,10 @@ BEGIN
     EXECUTE format('ANALYZE %I.%I', dst, r.tbl);
   END LOOP;
 
-  -- 採番: test の番号に合わせる（public の方が大きければそのまま）
+  -- 採番: test の番号にする（05_finish で 10 万の区切りにした番号。public のテスト期間の番号は伝票ごと消すので使わない）
   EXECUTE format('INSERT INTO %1$I.trnumber (id, type, curnum)
                   SELECT s.id, s.type, s.curnum FROM %2$I.trnumber s WHERE s.id = $1
-                  ON CONFLICT (id, type) DO UPDATE SET curnum = greatest(%1$I.trnumber.curnum, EXCLUDED.curnum)', dst, src) USING comp;
+                  ON CONFLICT (id, type) DO UPDATE SET curnum = EXCLUDED.curnum', dst, src) USING comp;
   GET DIAGNOSTICS n = ROW_COUNT;
   INSERT INTO mig_copy_result VALUES (99, 'trnumber', '合わせた種別', n);
 

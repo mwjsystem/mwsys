@@ -118,6 +118,7 @@ DECLARE
   comp smallint := current_setting('mig.comp')::smallint;
   n bigint;
   c text;
+  first_rate numeric;
 BEGIN
   IF EXISTS (SELECT 1 FROM mig_genka_done WHERE id = comp) THEN
     RAISE NOTICE '受注明細の原価の円換算は済んでいます（とばす）';
@@ -126,15 +127,20 @@ BEGIN
   IF to_regclass('msrate') IS NULL THEN
     RAISE EXCEPTION '為替レートの表 msrate がありません（db/20261209_msrate.sql を先に流す）';
   END IF;
-  SELECT string_agg(DISTINCT j.day::text, ', ') INTO c
+  -- 一番古い行より前の受注日（現行の 1930 年などの日付の誤り）は、一番古いレートを使う
+  SELECT r.rate INTO first_rate FROM msrate r WHERE r.id = comp AND r.currency = 'USD' ORDER BY r.day LIMIT 1;
+  IF first_rate IS NULL THEN
+    RAISE EXCEPTION '会社 % の USD のレートが msrate にありません（db/20261209_msrate.sql を確認）', comp;
+  END IF;
+  SELECT count(*), string_agg(DISTINCT j.day::text, ', ') INTO n, c
     FROM trjyumei m JOIN trjyuden j ON j.id = m.id AND j.denno = m.denno
    WHERE m.id = comp AND m.currency = 'USD' AND frate(comp, 'USD', j.day::date) IS NULL;
-  IF c IS NOT NULL THEN
-    RAISE EXCEPTION '受注日のレートが msrate にありません（USD・受注日 %）', left(c, 200);
+  IF n > 0 THEN
+    RAISE NOTICE '受注日が msrate の一番古い行より前の USD の明細 % 行は、一番古いレート % を使う（受注日 %）', n, first_rate, left(c, 200);
   END IF;
   ALTER TABLE trjyumei DISABLE TRIGGER USER;
   UPDATE trjyumei m
-     SET genka = round(m.genka * frate(comp, 'USD', j.day::date))
+     SET genka = round(m.genka * coalesce(frate(comp, 'USD', j.day::date), first_rate))
     FROM trjyuden j
    WHERE j.id = m.id AND j.denno = m.denno AND m.id = comp AND m.currency = 'USD' AND m.genka IS NOT NULL;
   GET DIAGNOSTICS n = ROW_COUNT;

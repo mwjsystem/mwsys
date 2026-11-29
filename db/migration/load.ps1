@@ -28,6 +28,8 @@ param(
   [string]$Psql = 'psql'
 )
 $ErrorActionPreference = 'Stop'
+# pwsh -File で呼ぶと -Only a,b が 1 つの文字列 "a,b" で来るので、カンマで分ける
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 # ファイル → 表。Comp ごとに使うファイルが違うものは Comps で絞る
 $jobs = @(
@@ -53,8 +55,11 @@ $jobs = @(
   @{ File = 'trmovsub';  Table = 'trmovsub';      Mode = 'ordinal' }
   @{ File = 'trmovden';  Table = 'trmovden';      Mode = 'ordinal' }
   @{ File = 'trtenden';  Table = 'trtenden';      Mode = 'ordinal' }
-  @{ File = 'trzaiko1';  Table = 'trzaiko';       Mode = 'ordinal'; Comps = @(1) }
-  @{ File = 'trzaiko2';  Table = 'trzaiko';       Mode = 'ordinal'; Comps = @(2) }
+  # 在庫は日付で 3 本に分ける（1: 2000-01-01〜2014-12-31、2: 2015-01-01〜2023-06-30、3: 2023-07-01 以降）。
+  # 受注残（fzaikoall）は全期間の受注−出荷の合計なので、古い分も要る
+  @{ File = 'trzaiko1';  Table = 'trzaiko';       Mode = 'ordinal' }
+  @{ File = 'trzaiko2';  Table = 'trzaiko';       Mode = 'ordinal' }
+  @{ File = 'trzaiko3';  Table = 'trzaiko';       Mode = 'ordinal' }
   @{ File = 'trseikyu';  Table = 'trseikyu_load'; Mode = 'ordinal' }
   @{ File = 'trnyuden';  Table = 'trnyuden';      Mode = 'ordinal' }
   @{ File = 'trnyusub';  Table = 'trnyusub';      Mode = 'ordinal'; Exclude = @('kdenno') }
@@ -71,19 +76,20 @@ function Invoke-Psql([string[]]$Commands, [switch]$Single) {
 
 function Get-CsvEncoding([string]$Path) {
   if ($Encoding -ne 'auto') { return $Encoding }
-  # 先頭 4MB だけ読む（受注明細などは大きいので全部は読まない）
+  # ファイル全体を 4MB ずつ UTF-8 として読んでみる（先頭だけだと、日本語が後ろにしか無いファイルを UTF-8 と誤判定する。
+  # 2026-11-28 trzaiko1.csv の 92205 行目で起きた）
+  $dec = (New-Object Text.UTF8Encoding($false, $true)).GetDecoder()
   $fs = [IO.File]::OpenRead($Path)
   try {
-    $bytes = New-Object byte[] ([Math]::Min($fs.Length, 4MB))
-    $len = $fs.Read($bytes, 0, $bytes.Length)
-  } finally { $fs.Close() }
-  try {
-    # flush = false: 4MB の境目で文字が切れていても誤判定しない
-    (New-Object Text.UTF8Encoding($false, $true)).GetDecoder().GetCharCount($bytes, 0, $len, $false) | Out-Null
+    $bytes = New-Object byte[] 4MB
+    while (($len = $fs.Read($bytes, 0, $bytes.Length)) -gt 0) {
+      # flush = false: 4MB の境目で文字が切れていても誤判定しない（同じ decoder が続きを読む）
+      $dec.GetCharCount($bytes, 0, $len, $false) | Out-Null
+    }
     return 'UTF8'
   } catch {
     return 'SJIS'
-  }
+  } finally { $fs.Close() }
 }
 
 function Get-CsvHeader([string]$Path, [string]$Enc) {
@@ -95,6 +101,13 @@ function Get-CsvHeader([string]$Path, [string]$Enc) {
   } finally { $p.Close() }
 }
 Add-Type -AssemblyName Microsoft.VisualBasic
+
+# -Only の名前が間違っている・この会社では使わないファイルなら、何も入れずに終わるので止める
+foreach ($o in $Only) {
+  if (-not ($jobs | Where-Object { $_.File -eq $o -and (-not $_.Comps -or $_.Comps -contains $Comp) })) {
+    throw "-Only の $o は、-Comp $Comp で入れるファイルにありません（名前・区切りのカンマ・load.ps1 が新しいかを確認）"
+  }
+}
 
 $loaded = New-Object System.Collections.Generic.List[string]
 foreach ($j in $jobs) {
