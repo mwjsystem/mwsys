@@ -457,7 +457,8 @@ export class ShipPdfService {
         notes.push('チラシ同梱なし');
       }
     }
-    const noDoc = form?.dokon == 'しない';
+    // 1 枚目を同梱しなくても、2 枚目を同梱するとき（19 納品書と同梱無請求書など）は「同梱なし」を出さない
+    const noDoc = form?.dokon == 'しない' && form?.second?.dokon != 'する';
     let obi = 0;
     const head: TableCell[] = ['No', '商品コード', '数量', '商品名', '棚番', '備考']
       .map(t => ({ text: t, alignment: 'center', fillColor: '#bbbbbb', fontSize: 7 }));
