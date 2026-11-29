@@ -219,6 +219,13 @@ export class TaikaiService {
     if (sold.length > 0 && (!m || m.del)) {
       throw new Error('受注先 ' + t.mcode + ' が顧客マスタにありません');
     }
+    // 大分類・部門は必須（大会リストの欄 → 無ければ顧客マスタ）。売上報告などの集計に使う
+    const daibunrui = nz(t.daibunrui) ?? nz(m?.daibunrui);
+    const chubunrui = nz(t.bumon) ?? nz(m?.chubunrui);
+    if (sold.length > 0 && (!daibunrui || !chubunrui)) {
+      throw new Error([!daibunrui ? '大分類' : '', !chubunrui ? '部門' : ''].filter(e => e).join('・')
+        + 'がありません。大会リストの同じ名前の欄に入れるか、受注先の顧客マスタに入れてください');
+    }
 
     const st = await this.stksrv.check([...new Set(t.items.filter(i => i.sales > 0 || i.stock > 0).map(i => i.gcode))]);
     const variables: Record<string, object | object[]> = {
@@ -299,8 +306,7 @@ export class TaikaiService {
       variables['jyumzai'] = r.mzai;
       variables['jyuden'] = {
         id, denno: jdenno, day, uday: day, sday: day, yday: day, mcode: m.mcode, scde: nz(m.scde) ?? m.mcode, ncode: m.mcode, nadr, scode,
-        tcode: nz(m.tcode), tcode1: nz(t.tcode1) ?? nz(m.tcode1), daibunrui: nz(t.daibunrui) ?? nz(m.daibunrui),
-        chubunrui: nz(m.chubunrui), shobunrui: nz(m.shobunrui),
+        tcode: nz(m.tcode), tcode1: nz(t.tcode1) ?? nz(m.tcode1), daibunrui, chubunrui, shobunrui: nz(m.shobunrui),
         jcode: TK_JCODE, pcode: TK_PCODE, hcode: await this.hcode(), buntype, skbn: '0', torikbn: false,
         dmemo: this.memo(t, '売上'), omemo: nz(['配達前要連絡', t.okuriMemo].filter(e => e).join(' ')),
         gtotalzn, soryozn, tesuzn, nebikizn, taxtotal, total: gtotalzn + soryozn + tesuzn + nebikizn + taxtotal, total8, total10, genka,

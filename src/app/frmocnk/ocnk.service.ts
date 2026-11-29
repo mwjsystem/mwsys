@@ -164,7 +164,7 @@ export class OcnkService {
     if (isNew) {
       const sei = nzs(o.sei) || '(氏名なし)';
       members.push({
-        id, mcode, sei, kana: nz(o.kana), mail: nz(o.mail), webid: nz(o.webid), tcode: nz(o.tanto), daibunrui: nz(o.daibunrui), torikbn: o.kake,
+        id, mcode, sei, kana: nz(o.kana), mail: nz(o.mail), webid: nz(o.webid), tcode: nz(o.tanto), daibunrui: nz(o.daibunrui), chubunrui: nz(o.bumon), torikbn: o.kake,
         created_at: now, created_by: by, updated_at: now, updated_by: by
       });
       const a = this.madr(mcode, o.zip, o.pref, o.addr, o.tel, sei, (o.company + ' ' + o.busho).trim());

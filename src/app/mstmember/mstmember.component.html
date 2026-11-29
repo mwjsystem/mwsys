@@ -179,7 +179,7 @@
         </mat-form-field>
         <mat-form-field style="width:8em">
           <mat-label>大分類</mat-label>
-          <mat-select #msel5 tabIndex="12" formControlName="daibunrui" (keydown.enter)="msel5.close()" [panelClass]="'my-panel-class'">
+          <mat-select #msel5 tabIndex="12" formControlName="daibunrui" (keydown.enter)="msel5.close()" required [panelClass]="'my-panel-class'">
             @for (sval of bunsrv.kbn['daibunrui']; track sval) {
               <mat-option [value]="sval.value">
                 {{sval.viewval}}
@@ -189,7 +189,7 @@
         </mat-form-field>
         <mat-form-field style="width:8em">
           <mat-label>中分類</mat-label>
-          <mat-select #msel6 tabIndex="13" formControlName="chubunrui" (keydown.enter)="msel6.close()" [panelClass]="'my-panel-class'">
+          <mat-select #msel6 tabIndex="13" formControlName="chubunrui" (keydown.enter)="msel6.close()" required [panelClass]="'my-panel-class'">
             @for (sval of bunsrv.kbn['chubunrui']; track sval) {
               <mat-option [value]="sval.value">
                 {{sval.viewval}}

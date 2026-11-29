@@ -202,8 +202,9 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
       ryoate: new FormControl(''),
       daibiki: new FormControl(''),
       daibzei: new FormControl(''),
-      daibunrui: new FormControl(''),
-      chubunrui: new FormControl(''),
+      // 大分類・中分類（部門）は売上報告などの集計に使うので必須（画面の required と同じ）
+      daibunrui: new FormControl('', Validators.required),
+      chubunrui: new FormControl('', Validators.required),
       shobunrui: new FormControl(''),
       tcode1: new FormControl(''),
       gtotalzn: new FormControl(''),

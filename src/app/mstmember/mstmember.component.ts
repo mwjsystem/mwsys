@@ -131,8 +131,9 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
       hcode: new FormControl(''),
       jcode: new FormControl(''),
       mtax: new FormControl('', Validators.required),
-      daibunrui: new FormControl(''),
-      chubunrui: new FormControl(''),
+      // 大分類・中分類（部門）は売上報告などの集計に使うので必須
+      daibunrui: new FormControl('', Validators.required),
+      chubunrui: new FormControl('', Validators.required),
       shobunrui: new FormControl(''),
       tcode1: new FormControl('', Validators.required),
       tcode: new FormControl('', Validators.required),

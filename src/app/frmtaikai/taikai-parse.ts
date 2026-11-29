@@ -32,6 +32,9 @@ export interface Taikai {
   /** 大分類（名前・コード）・営業担当（名前・コード） */
   daibunName: string;
   daibunrui: string;
+  /** 部門（名前・コード。「部門」の見出しの右に名前、さらに右にコード。コードだけでもよい） */
+  bumonName: string;
+  bumon: string;
   tantoName: string;
   tcode1: string;
   /** 出荷日・到着日・到着時間（yyyy-mm-dd） */
@@ -106,6 +109,7 @@ export function parseTaikai(rows: string[][], fileName: string, sheet: string): 
     fileName, sheet,
     name: after('大会名'),
     daibunName: after('大分類'), daibunrui: clean(after('大分類', 1)),
+    bumonName: after('部門'), bumon: clean(after('部門', 1)),
     tantoName: after('担当者Cd'), tcode1: clean(after('担当者Cd', 1)),
     shipDay: toDay(after('出荷日')), arriveDay: toDay(after('到着日時')), arriveTime: after('到着日時', 1),
     zip: clean(after('送先')).replace(/^(\d{3})-?(\d{4})$/, '$1-$2'), addr: after('送先', 1),
@@ -124,6 +128,10 @@ export function parseTaikai(rows: string[][], fileName: string, sheet: string): 
   // 大分類・担当者のコードは見出しのすぐ右の名前の、さらに右（VLOOKUP の結果）。数字でなければ空にする
   if (!/^\d+$/.test(t.daibunrui)) {
     t.daibunrui = '';
+  }
+  // 部門は「名前・コード」か「コードだけ」
+  if (!/^\d+$/.test(t.bumon)) {
+    t.bumon = /^\d+$/.test(clean(t.bumonName)) ? clean(t.bumonName) : '';
   }
   if (!/^\d+$/.test(t.tcode1)) {
     t.tcode1 = '';
