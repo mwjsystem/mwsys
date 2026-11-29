@@ -70,7 +70,7 @@ type ParentField = 'okurisuu' | 'scode';
 @Component({
     selector: 'app-jmeitbl',
     templateUrl: './jmeitbl.component.html',
-    styleUrls: ['./../tbl.component.scss'],
+    styleUrls: ['./../tbl.component.scss', './jmeitbl.component.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [MatToolbar, MatButton, MatFormField, MatLabel, MatSelect, FormsModule, MatOption, MatTooltip, MatMenuTrigger, MatMenu, MatMenuItem, CdkCopyToClipboard, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCheckbox, MatCellDef, MatCell, MatIconButton, MatIcon, MatInput, TabDirective, GridNavDirective, MatSuffix, NuminputDirective, MatPrefix, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatPaginator, DecimalPipe, PercentPipe]
 })

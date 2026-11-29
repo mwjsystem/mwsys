@@ -1,0 +1,12 @@
+// 受注明細のボタンの段（在庫状態一括設定・一括設定・個口送料等計算・コピペ）
+// 受注伝票（frmsales）は app.component.scss を ViewEncapsulation.None で読み込むため、
+// 「mat-toolbar { position: fixed; z-index: 100 }」と「mat-toolbar + * { padding-top: 70px }」が
+// この段にも効いてしまう。すると段が画面に貼り付いたまま浮き、スクロールすると明細の見出しの上に重なる。
+// この段は普通の配置にして、明細の表と一緒に動くようにする
+.jmei-bar {
+  position: relative;
+  z-index: auto;
+}
+.jmei-bar + * {
+  padding-top: 0;
+}
