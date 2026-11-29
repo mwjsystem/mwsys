@@ -136,6 +136,26 @@ ON CONFLICT (id, mcode) DO UPDATE SET
 -- 「ON CONFLICT DO UPDATE command cannot affect row a second time」で止まるときは、
 -- 現行の顧客コードが前後の空白違いで重なっている（CSV を確認）
 
+-- 3a'. 納品書タイプを帳票タイプマスタ（msbuntype）のコードの形にする（現行は 1, 8 …、マスタは 01, 08 …）
+--      02_after_load で受注伝票の buntype もそろえるが、1 回目（伝票の前）や控えの値のためにここでもそろえる
+--      現行の 0 は「空」（2026-11-29 ユーザー）なので NULL にする
+UPDATE msmember
+   SET ntype  = CASE WHEN trim(ntype)  ~ '^0+$' THEN NULL ELSE ntype END,
+       tntype = CASE WHEN trim(tntype) ~ '^0+$' THEN NULL ELSE tntype END
+ WHERE id = :comp AND (trim(ntype) ~ '^0+$' OR trim(tntype) ~ '^0+$');
+UPDATE msmember m
+   SET ntype = b.code
+  FROM msbuntype b
+ WHERE m.id = :comp AND b.id = m.id
+   AND trim(m.ntype) ~ '^[0-9]+$' AND trim(b.code) ~ '^[0-9]+$'
+   AND trim(m.ntype)::int = trim(b.code)::int AND m.ntype IS DISTINCT FROM b.code;
+UPDATE msmember m
+   SET tntype = b.code
+  FROM msbuntype b
+ WHERE m.id = :comp AND b.id = m.id
+   AND trim(m.tntype) ~ '^[0-9]+$' AND trim(b.code) ~ '^[0-9]+$'
+   AND trim(m.tntype)::int = trim(b.code)::int AND m.tntype IS DISTINCT FROM b.code;
+
 -- 3c. Amazon（受注取込と同じ値。frmamazon/amazon.service.ts の AMZ_*）
 UPDATE msmember m
    SET ntype  = coalesce((SELECT b.code FROM msbuntype b WHERE b.id = m.id AND b.code ~ '^\s*[0-9]+\s*$' AND b.code::int = 10 LIMIT 1), m.ntype),
@@ -211,6 +231,11 @@ UNION ALL SELECT '最新の受注伝票から補完した顧客', count(*)::text
 UNION ALL SELECT '受注伝票の無い顧客（新システムの控えの値）', count(*)::text FROM msmember m WHERE m.id = :comp AND NOT EXISTS (SELECT 1 FROM mig_lastjyu l WHERE l.mcode = m.mcode)
 UNION ALL SELECT '内勤担当 tcode が空の顧客（取消を除く）', count(*)::text FROM msmember WHERE id = :comp AND NOT del AND nullif(trim(tcode), '') IS NULL
 UNION ALL SELECT '納品書タイプ ntype が空の顧客（取消を除く）', count(*)::text FROM msmember WHERE id = :comp AND NOT del AND nullif(trim(ntype), '') IS NULL
+UNION ALL SELECT '納品書タイプ ntype が帳票タイプマスタに無い（値:件数）', coalesce(string_agg(b || ':' || n, ', '), 'なし')
+  FROM (SELECT m.ntype AS b, count(*) AS n FROM msmember m
+         WHERE m.id = :comp AND nullif(trim(m.ntype), '') IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM msbuntype x WHERE x.id = m.id AND x.code = m.ntype)
+         GROUP BY 1 ORDER BY 2 DESC) y
 UNION ALL SELECT '新システムにしか無かった顧客（消えた）', count(*)::text FROM mig_msmember_prev p WHERE NOT EXISTS (SELECT 1 FROM msmember m WHERE m.id = :comp AND m.mcode = p.mcode)
 UNION ALL SELECT '新システムにしか無かった住所（消えた）', count(*)::text FROM mig_msmadr_prev p WHERE NOT EXISTS (SELECT 1 FROM msmadr a WHERE a.id = :comp AND a.mcode = p.mcode AND a.eda = p.eda)
 UNION ALL SELECT 'webid を戻した顧客', count(*)::text FROM msmember WHERE id = :comp AND nullif(webid, '') IS NOT NULL

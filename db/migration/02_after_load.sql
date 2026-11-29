@@ -108,6 +108,19 @@ UPDATE trjyuden
  WHERE id = :comp
    AND coalesce(length(jdstatus), 0) <= 1;  -- 付け直し済み（'20' / '40'）の行は触らない（2 回目の実行で返品が消えないように）
 
+-- 3b. 受注伝票の納品書タイプ（buntype）を帳票タイプマスタ（msbuntype）のコードの形にする
+--     現行の bunsyo は数字（1, 8 …）、msbuntype.code は 2 桁（01, 08 …）。画面は文字列で突き合わせるので、数字が同じコードに置き換える
+--     現行の 0 は「空」（2026-11-29 ユーザー）なので NULL にする。マスタに無いほかの数字はそのまま（結果に件数を出す）。何度流してもよい
+UPDATE trjyuden SET buntype = NULL
+ WHERE id = :comp AND trim(buntype) ~ '^0+$';
+UPDATE trjyuden j
+   SET buntype = b.code
+  FROM msbuntype b
+ WHERE j.id = :comp AND b.id = j.id
+   AND trim(j.buntype) ~ '^[0-9]+$' AND trim(b.code) ~ '^[0-9]+$'
+   AND trim(j.buntype)::int = trim(b.code)::int
+   AND j.buntype IS DISTINCT FROM b.code;
+
 -- 3c. 受注明細の原価（USD の商品）を受注日のレート（msrate・frate）で円にする（以前は抽出 SQL で 110 倍の固定）
 --     画面の受注入力と同じく 円 = round(外貨の原価 × レート)。currency は USD のまま（どの通貨の商品かの印）
 --     2 回目の実行で二重に換算しないよう、済んだ会社を mig_genka_done に書く（00_clear.sql で消す）
@@ -239,7 +252,11 @@ UNION ALL SELECT '請求明細 受注(J) / 入金(N)', count(*) FILTER (WHERE ki
 UNION ALL SELECT '採番 idenno', string_agg(curnum::text, ', ') FROM trnumber WHERE id = :comp AND type = 'idenno'
 UNION ALL SELECT '受注明細 USD の商品の行 / 円にした日時', (SELECT count(*) FROM trjyumei WHERE id = :comp AND currency = 'USD')::text
        || ' / ' || coalesce((SELECT done_at::text || '（' || n || ' 行）' FROM mig_genka_done WHERE id = :comp), '-')
-UNION ALL SELECT '為替レート（msrate）USD の行 / 期間', count(*)::text || ' / ' || coalesce(min(day)::text || ' ～ ' || max(day)::text, '-') FROM msrate WHERE id = :comp AND currency = 'USD';
+UNION ALL SELECT '為替レート（msrate）USD の行 / 期間', count(*)::text || ' / ' || coalesce(min(day)::text || ' ～ ' || max(day)::text, '-') FROM msrate WHERE id = :comp AND currency = 'USD'
+UNION ALL SELECT '受注 納品書タイプが帳票タイプマスタに無い（値:件数）', coalesce(string_agg(b || ':' || n, ', '), 'なし')
+  FROM (SELECT coalesce(j.buntype, '(空)') AS b, count(*) AS n FROM trjyuden j
+         WHERE j.id = :comp AND NOT EXISTS (SELECT 1 FROM msbuntype m WHERE m.id = j.id AND m.code = j.buntype)
+         GROUP BY 1 ORDER BY 2 DESC) x;
 
 -- 01_before_load.sql で止めた受注伝票の操作の記録を戻す
 DO $$
