@@ -944,13 +944,26 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
   }
 
   modeToCre(): void {
+    // 照会していた伝票の読み込み・顧客の読み込みが後から届いて、新規の画面に書き戻さないようにする
+    this.jyudenSub?.unsubscribe();
+    this.memberSub?.unsubscribe();
     this.mode = 1;
     this.form.reset();
     this.jmisrv.denno = 0;
     this.idenno = null;
     this.istatus = '';
+    this.jdstatus = '';
+    this.keepSuggest = '';
+    this.moveSuggest = [];
+    this.vnyuzan = { denno: 0, nyuzan: 0 };
     this.paid = false;
     this.savedUday = null;
+    // 照会していた伝票の納品先住所・依頼主住所・顧客マスタの伝票備考・登録日時などは、form の外に持っているので form.reset() では消えない
+    this.jmisrv.address = '';
+    this.jmisrv.iaddress = '';
+    this.jmisrv.dmemo = '';
+    this.jmisrv.trzaiko = [];
+    this.usrsrv.setTmstmp({ created_at: '', created_by: '', updated_at: '', updated_by: '' });
     this.ctl.tcode.setValue(this.usrsrv.staff.code);
     this.ctl.day.setValue(new Date());
     this.ctl.yday.setValue(this.usrsrv.getNextday(new Date()));
