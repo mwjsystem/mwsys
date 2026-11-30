@@ -43,7 +43,7 @@
     <span>出荷日 {{t.shipDay}}</span>
     <span>到着 {{t.arriveDay}} {{t.arriveTime}}</span>
     <span>大分類 {{t.daibunName}}（{{t.daibunrui}}）</span>
-    <span>部門 {{t.bumon ? (t.bumonName == t.bumon ? '' : t.bumonName) + '（' + t.bumon + '）' : '（大会リストに無し。顧客マスタの部門を使います）'}}</span>
+    <span>部門 {{bumon}}（固定）</span>
     <span>営業担当 {{t.tantoName}}（{{t.tcode1}}）</span>
     <span>送先 〒{{t.zip}} {{t.addr}}{{t.eda != null ? '（別納品枝番 ' + t.eda + '）' : ''}}</span>
     <span>会場 {{t.venue}}　宛名 {{t.atena}}　TEL {{t.tel}}</span>

@@ -18,6 +18,8 @@ const TK_PCODE = '15';
 const TK_HCODE_NO = 7;
 const TK_MTAX = '1';
 const TK_BUNTYPE = 1;
+/** 大会売上の受注伝票の部門（中分類） */
+export const TAIKAI_BUMON = '062';
 const KEY_JDENNO = 'jdenno';
 const KEY_MDENNO = 'mdenno';
 
@@ -219,12 +221,11 @@ export class TaikaiService {
     if (sold.length > 0 && (!m || m.del)) {
       throw new Error('受注先 ' + t.mcode + ' が顧客マスタにありません');
     }
-    // 大分類・部門は必須（大会リストの欄 → 無ければ顧客マスタ）。売上報告などの集計に使う
+    // 大分類は必須（大会リストの欄 → 無ければ顧客マスタ）。部門は大会売上なので 062 固定。売上報告などの集計に使う
     const daibunrui = nz(t.daibunrui) ?? nz(m?.daibunrui);
-    const chubunrui = nz(t.bumon) ?? nz(m?.chubunrui);
-    if (sold.length > 0 && (!daibunrui || !chubunrui)) {
-      throw new Error([!daibunrui ? '大分類' : '', !chubunrui ? '部門' : ''].filter(e => e).join('・')
-        + 'がありません。大会リストの同じ名前の欄に入れるか、受注先の顧客マスタに入れてください');
+    const chubunrui = TAIKAI_BUMON;
+    if (sold.length > 0 && !daibunrui) {
+      throw new Error('大分類がありません。大会リストの大分類の欄に入れるか、受注先の顧客マスタに入れてください');
     }
 
     const st = await this.stksrv.check([...new Set(t.items.filter(i => i.sales > 0 || i.stock > 0).map(i => i.gcode))]);

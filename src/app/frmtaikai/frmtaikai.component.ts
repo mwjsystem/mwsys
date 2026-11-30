@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Title } from '@angular/platform-browser';
 import { UserService } from './../services/user.service';
 import { sheetRows } from './../frmobi/obi-parse';
-import { TaikaiService, HOME_SCODE } from './taikai.service';
+import { TaikaiService, HOME_SCODE, TAIKAI_BUMON } from './taikai.service';
 import { Taikai, isTaikaiSheet, parseTaikai } from './taikai-parse';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatButton } from '@angular/material/button';
@@ -30,6 +30,7 @@ export class FrmtaikaiComponent implements OnInit {
   private cdRef = inject(ChangeDetectorRef);
 
   readonly home = HOME_SCODE;
+  readonly bumon = TAIKAI_BUMON;
   stores: { code: string; name: string }[] = [];
   /** 大会倉庫 */
   scode = '';
