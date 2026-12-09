@@ -758,15 +758,21 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
 	// console.log(this.form.value);
   }
 
-  changeEda(eda: string | number | null) { // 入力欄からは文字列が渡される
+  /**
+   * 納品先の枝番から住所を出す。setMemo が true のときは住所マスタの納品書・出荷指示書・送り状備考も入れる。
+   * 伝票を読み込んだとき（getMember の flg=false）は false にして、伝票に保存した備考を上書きしない（No.35）
+   */
+  changeEda(eda: string | number | null, setMemo: boolean = true) { // 入力欄からは文字列が渡される
     if (eda !== null) {
       let i: number = this.memsrv.adrs.findIndex(obj => obj.eda == eda);
       if (i > -1) {
         this.ctl.nadr.setErrors(null);
         const adr = this.memsrv.adrs[i];
-        this.ctl.nmemo.setValue(adr.nmemo);
-        this.ctl.smemo.setValue(adr.smemo);
-        this.ctl.omemo.setValue(adr.omemo);
+        if (setMemo) {
+          this.ctl.nmemo.setValue(adr.nmemo);
+          this.ctl.smemo.setValue(adr.smemo);
+          this.ctl.omemo.setValue(adr.omemo);
+        }
 		// console.log('changeeda',adr.street ,adr.extend,(adr.extend ?? ''));
         this.jmisrv.address = adr.zip + '\n' + adr.region + adr.local + '\n' + (adr.street ?? '') + '\n' + (adr.extend ?? '') + (adr.extend2 ?? '') + '\n' + adr.adrname + '\n' + adr.tel;
       } else {
@@ -864,7 +870,10 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
           this.memsrv.edas = [];
           this.memsrv.adrs = [];
 		  this.jmisrv.dmemo = member.dmemo;
-		  this.ctl.dmemo.setValue("");
+          // 伝票を読み込んだとき（flg=false）は、伝票に保存した備考を消さない（No.35）
+          if (flg) {
+            this.ctl.dmemo.setValue("");
+          }
           this.nskVal = [];
           this.nskVal.push({ value: "0", viewval: "基本住所" });
           for (let j = 0; j < msmadrs.length; j++) {
@@ -890,7 +899,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
           this.iskVal = this.nskVal.concat();
           this.iskVal.unshift({ value: " ", viewval: "通常依頼主" });
           // console.log("getMember changeeda call",this.form.value);
-          this.changeEda(this.form.value.nadr);
+          this.changeEda(this.form.value.nadr, flg);
           this.cdRef.detectChanges();
         }
       }, (error) => {
