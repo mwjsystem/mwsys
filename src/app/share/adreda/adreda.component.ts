@@ -181,6 +181,9 @@ export class AdredaComponent implements OnInit, AfterViewInit {
   edaHelp(): void {
     let dialogConfig = new MatDialogConfig();
     dialogConfig.autoFocus = true;
+    // 検索欄と一覧が見やすいように広く開く
+    dialogConfig.width = '95vw';
+    dialogConfig.maxWidth = '95vw';
     let dialogRef = this.dialog.open(EdahelpComponent, dialogConfig);
 
     dialogRef.afterClosed().subscribe(

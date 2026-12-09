@@ -5,15 +5,18 @@ import { MatTableDataSource, MatTable, MatColumnDef, MatHeaderCellDef, MatHeader
 import { MatPaginator } from '@angular/material/paginator';
 import { MatDialogRef, MatDialogTitle, MatDialogContent, MatDialogActions } from "@angular/material/dialog";
 import { CdkScrollable } from '@angular/cdk/scrolling';
-import { MatToolbar } from '@angular/material/toolbar';
 import { MatFormField, MatLabel, MatInput } from '@angular/material/input';
+
+/** 全角数字を半角にして、数字以外を除く */
+const digits = (s: string): string =>
+  (s ?? '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '');
 
 @Component({
     selector: 'app-edahelp',
     templateUrl: './edahelp.component.html',
     styleUrls: ['./../../help.component.scss'],
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [MatButton, MatDialogTitle, CdkScrollable, MatDialogContent, MatToolbar, MatFormField, MatLabel, MatInput, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatDialogActions]
+    imports: [MatButton, MatDialogTitle, CdkScrollable, MatDialogContent, MatFormField, MatLabel, MatInput, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatDialogActions]
 })
 export class EdahelpComponent implements OnInit {
   memsrv = inject(MembsService);
@@ -41,8 +44,13 @@ export class EdahelpComponent implements OnInit {
       const filters = JSON.parse(filtersJson);
       filters.forEach((filter: { id: string | number; value: string; }) => {
         const raw = record[filter.id];
-        const val = (raw === null ? '' : raw) as string;
-        matchFilter.push(val.toLowerCase().includes(filter.value.toLowerCase()));
+        const val = (raw == null ? '' : raw) as string;
+        if (filter.id == 'tel') {
+          // 電話番号は数字だけで比べる（ハイフン・全角の有無に関係なく探せるように）
+          matchFilter.push(digits(val).includes(digits(filter.value)));
+        } else {
+          matchFilter.push(val.toLowerCase().includes(filter.value.toLowerCase()));
+        }
       });
       return matchFilter.every(Boolean);
     };
