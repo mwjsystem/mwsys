@@ -149,7 +149,7 @@
   <!-- <mat-card> -->
   <div class="flex justify-between items-center space-x-4 p-3">
     <span class="inline-block align-middle">
-      {{mode|modetxt}}受注伝票 {{jmisrv.denno || ''}}@if (mode==4) {<span class="mw-delmark">取消済</span>}
+      {{mode|modetxt}}受注伝票 {{jmisrv.denno || ''}}@if (mode==4) {<span class="mw-delmark">取消済</span>}@if (henpin) {<span class="mw-delmark" style="font-size: 16px;" matTooltip="現行システムから移行した返品の伝票です。金額はプラスで表示していますが、請求書・納品書などの帳票ではマイナスになります" matTooltipClass="ttips">返品</span>}
     </span>
     <!-- <mat-form-field>
     <mat-label>受注伝票ステータス</mat-label>

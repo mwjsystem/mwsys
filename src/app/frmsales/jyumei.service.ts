@@ -73,6 +73,7 @@ export class JyumeiService {
       trjyuden_by_pk(denno: $dno, id: $id) {
         denno
         jdstatus
+        denku
         torikbn
         created_at
         created_by

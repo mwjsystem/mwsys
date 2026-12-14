@@ -9,6 +9,8 @@ declare namespace mwI {
     id: number;
     denno: number;
     jdstatus: string;
+    /** 伝票区分（2 = 返品。現行システムから移行した伝票だけ） */
+    denku?: number | null;
     bcode: string | null;
     bkcode: string | null;
     // jdshsta: string;

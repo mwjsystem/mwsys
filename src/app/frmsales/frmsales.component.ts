@@ -105,6 +105,8 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
   istatus: string = '';
   /** 受注ステータス（分類マスタ jdstatus。出荷指示フォルダ作成済など） */
   jdstatus: string = '';
+  /** 返品の伝票か（伝票区分 denku = 2。現行システムから移行した返品。金額は正の値で入っている） */
+  henpin = false;
   /** キープ表を送るよう促すときの理由（受注可能数が少ない商品など）。空なら促さない */
   keepSuggest: string = '';
   keepBusy = false;
@@ -625,6 +627,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
           }
           this.shownDenno = denno;
           this.jdstatus = result?.jdstatus ?? '';
+          this.henpin = result?.denku == 2;
           if (this.jdstatus == JDST.KEEP_CHANGED) {
             this.keepSuggest = 'キープ表のFAX後に明細が変わりました。キープ表を送り直してください';
           }
@@ -962,6 +965,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
     this.idenno = null;
     this.istatus = '';
     this.jdstatus = '';
+    this.henpin = false;
     this.keepSuggest = '';
     this.moveSuggest = [];
     this.vnyuzan = { denno: 0, nyuzan: 0 };
@@ -1000,6 +1004,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
     this.idenno = null;
     this.istatus = '';
     this.jdstatus = '';
+    this.henpin = false;
     this.keepSuggest = '';
     this.moveSuggest = [];
     this.vnyuzan = { denno: 0, nyuzan: 0 };
