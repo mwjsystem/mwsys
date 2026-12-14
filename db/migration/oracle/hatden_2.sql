@@ -18,7 +18,7 @@ select
     , '10'
     , ' '
     , '1'
-    , ''
+    , cast('' as varchar2(1))
     , CASE substr(trim(vcode), 1, 2) 
         WHEN '01' THEN 'USD' 
         else 'JPY' 

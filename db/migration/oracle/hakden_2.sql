@@ -5,7 +5,7 @@ select
     , line
     , day
     , trim(scode)
-    , trim(gcode) GCODE
+    , trim(upper(gcode)) GCODE
     , suu
     , nvl(memo, ' ')
     , hakikbncd

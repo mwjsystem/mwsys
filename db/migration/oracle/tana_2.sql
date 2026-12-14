@@ -4,10 +4,10 @@ select
     2 "id"
     , Trim(SCODE)
     , DAY
-    , Trim(GCODE)
+    , Trim(UPPER(GCODE))
     , tana
     , memo
-    , ''
+    , cast('' as varchar2(1))
     , TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
     , '10'
     , TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')

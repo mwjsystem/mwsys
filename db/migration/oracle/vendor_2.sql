@@ -9,18 +9,18 @@ select
     , ADR4
     , TEL
     , FAX
-    , ''
-    , ''
-    , ''
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
     , name
     , concat(memo1, memo2) adrbikou
-    , ''
+    , cast('' as varchar2(1))
     , mail
-    , ''
-    , ''
-    , ''
-    , ''
-    , ''
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
     , memo3
     , tanto
     , VURL
@@ -34,7 +34,7 @@ select
         WHEN '01' THEN 'USD' 
         else 'JPY' 
         END currency
-    , '' 
+    , cast('' as varchar2(1)) 
 from
     vendor 
 where

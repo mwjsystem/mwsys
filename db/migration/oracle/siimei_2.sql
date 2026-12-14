@@ -4,7 +4,7 @@ select
     , denno
     , line
     , DECODE(day, 0, '', day) inday
-    , trim(gcode) GCODE
+    , trim(upper(gcode)) GCODE
     , suu
     , tanka
     , money

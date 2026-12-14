@@ -16,6 +16,7 @@
 --   2. 請求伝票: trseikyu_load を 1 伝票 1 行にまとめて trseikyu へ移す
 --        ・部門別の複数行は金額を合計（bcode は最小の部門）
 --        ・同一顧客・同一締め日に別番号がある場合、金額がすべて 0 の伝票は除く
+--          それでも複数残るときは 1 伝票にまとめる（番号は最小、金額は合計。東海堂の 491002「注文なし顧客統合用」で起きる）
 --        ・作成日時等は NULL（= 現行システムから移行）。操作記録（tropelog）は残さない
 --   3a. 受注伝票の伝票区分（返品）を jdstatus から denku に移し、ステータスを付け直す（20261028_jyuden_ship.sql を適用済みのこと）
 --   3c. 受注明細の原価（USD の商品）を受注日のレート（msrate）で円にする（db/20261209_msrate.sql を適用済みのこと）
@@ -83,14 +84,20 @@ WITH g AS (
      AND coalesce(g.taxmon, 0) = 0 AND coalesce(g.tax, 0) = 0 AND coalesce(g.seikyu, 0) = 0
      AND EXISTS (SELECT 1 FROM g k
                   WHERE k.id = g.id AND k.mcode = g.mcode AND k.sday = g.sday AND k.denno < g.denno)
+), s AS (
+  -- 一意インデックス trseikyu_mcode_sday_key（会社・顧客・締め日で 1 伝票）に合わせて 1 伝票にまとめる
+  -- （重なりが無ければ元の伝票のまま。顧客を統合したコードでは、統合前の顧客ごとの請求伝票が同じ締め日に並んでいる）
+  SELECT g.id, g.mcode, min(g.denno) AS denno, g.sday,
+         sum(g.zenkai) AS zenkai, sum(g.nmon) AS nmon, sum(g.tmon) AS tmon,
+         sum(g.taxmon) AS taxmon, sum(g.tax) AS tax, sum(g.seikyu) AS seikyu, min(g.bcode) AS bcode
+    FROM g
+   WHERE NOT EXISTS (SELECT 1 FROM z WHERE z.id = g.id AND z.denno = g.denno)
+   GROUP BY g.id, g.mcode, g.sday
 )
 SELECT g.id, g.mcode, g.denno, g.sday, g.zenkai, g.nmon, g.tmon, g.taxmon, g.tax, g.seikyu, g.bcode,
        coalesce(g.zenkai, 0) - coalesce(g.nmon, 0) - coalesce(g.tmon, 0),
        false, NULL, NULL, NULL, NULL, 4
-  FROM g
- WHERE NOT EXISTS (SELECT 1 FROM z WHERE z.id = g.id AND z.denno = g.denno);
--- 金額のある請求伝票同士が同一顧客・同一締め日で重なっていると、一意インデックス
--- trseikyu_mcode_sday_key の違反でここで止まる（そのときは CSV の該当伝票を確認する）
+  FROM s g;
 
 ALTER TABLE trseikyu ENABLE TRIGGER trseikyu_opelog;
 ANALYZE trseikyu;

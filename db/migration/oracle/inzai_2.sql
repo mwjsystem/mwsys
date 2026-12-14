@@ -5,7 +5,7 @@ select
     , line
     , day
     , trim(scode)
-    , trim(gcode) GCODE
+    , trim(upper(gcode)) GCODE
     , suu
     , nvl(memo, ' ')
     , TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')

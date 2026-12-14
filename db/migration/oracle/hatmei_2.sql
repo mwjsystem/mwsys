@@ -5,7 +5,7 @@ select
     , m.line
     , m.day
     , DECODE(m.inday, 0, '', m.inday)
-    , trim(m.gcode) GCODE
+    , trim(upper(m.gcode)) GCODE
     , g.name
     , m.suu
     , m.tanka
@@ -13,9 +13,9 @@ select
     , nvl(m.taxrate, '')
     , nvl(m.mbikou, ' ')
     , ' '
-    , ''
+    , cast('' as varchar2(1))
     , DECODE(m.inday, 0, '', m.inday)
-    , ''
+    , cast('' as varchar2(1))
     , indaykbn
     , taxflg 
 from

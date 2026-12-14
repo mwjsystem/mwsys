@@ -8,5 +8,8 @@ from
     gzai 
 where
     id = 32
+    -- 商品マスタに無い品番の構成品は出さない（2026-12-13 に 67 件。TU3-… など）
+    and exists (select 1 from goods g where g.id = gzai.id and g.code = gzai.code)
+    and exists (select 1 from goods g where g.id = gzai.id and g.code = gzai.zcode)
 
 

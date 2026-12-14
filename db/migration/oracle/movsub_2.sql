@@ -16,8 +16,8 @@ select distinct
     , m.day
     , trim(m.incode)
     , trim(m.outcode)
-    , ''
-    , ''
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
     , m.day yday 
 from
     movden m 

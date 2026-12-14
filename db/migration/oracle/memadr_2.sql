@@ -13,15 +13,15 @@ select
     , tel.tel
     , fax.tel fax
     , etc.tel tel2
-    , ''
-    , ''
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
     , a.adrname
     , concat(concat(a.adrbikou1, a.adrbikou2), a.adrbikou3) nbikou
-    , ''
-    , ''
-    , ''
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
     , concat(concat(nvl2(tel.keytel, concat(tel.keytel, '/'), ''), nvl2(fax.keytel, concat(fax.keytel, '/'), '')), nvl2(etc.keytel, concat(etc.keytel, '/'), '')) ftel
-    , ''
+    , cast('' as varchar2(1))
     , '様' htitle
 from
     memadr a

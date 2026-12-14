@@ -123,6 +123,10 @@ BEGIN
     IF t = 'msgoods' THEN
       UPDATE mig_setexpr SET expr = 'CASE WHEN trim(s.tkbn::text) = ''9'' THEN s.tkbn WHEN nullif(trim(d.tkbn::text), '''') IS NULL THEN s.tkbn ELSE d.tkbn END' WHERE col = 'tkbn';
       UPDATE mig_setexpr SET expr = 'CASE WHEN nullif(trim(d.gskbn::text), '''') IS NULL THEN s.gskbn ELSE d.gskbn END' WHERE col = 'gskbn';
+      -- 東海堂だけ: 販売単位（unit）は、現行が空で新システムに値（「個」など）があれば新システムのまま（2026-12-14 決定）
+      IF comp = 2 THEN
+        UPDATE mig_setexpr SET expr = 'CASE WHEN nullif(regexp_replace(s.unit::text, ''[\s　]+'', '''', ''g''), '''') IS NULL THEN d.unit ELSE s.unit END' WHERE col = 'unit';
+      END IF;
     ELSIF t = 'msgtanka' THEN
       UPDATE mig_setexpr SET expr = format('CASE WHEN coalesce(pg_temp.mig_num(s.%1$I::text), 0) = 0 AND coalesce(pg_temp.mig_num(d.%1$I::text), 0) <> 0 THEN d.%1$I ELSE s.%1$I END', col)
        WHERE col ~ '^(tanka[0-9]|cost|genka|taxrate)$';

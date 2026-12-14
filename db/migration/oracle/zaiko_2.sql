@@ -24,6 +24,8 @@ where
 --    and day between '20150101' AND '20230630'
    and day > '20230630' 
    and trim(gcode) is not null
+   -- 商品マスタに無い品番は出さない（2026-12-13 に NGB-… の 9 行。数はすべて 0）
+   and exists (select 1 from goods g where g.id = zaiko.id and trim(upper(g.code)) = trim(upper(zaiko.gcode)))
    -- ありえない日付（20260694 など。2026-11-29 に ID 1 で見た分は数がすべて 0）は出さない
    and substr(day, 5, 2) between '01' and '12'
    and substr(day, 7, 2) between '01' and '31'

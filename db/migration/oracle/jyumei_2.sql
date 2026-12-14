@@ -24,7 +24,7 @@ select
     , j.money
     , j.taxkbn
     , j.mbikou
-    , j.genka genka  -- USD の商品は外貨のまま。02_after_load.sql が受注日のレート（msrate）で円にする（旧 jyumei2.sql は sbun = 1 を 110 倍していたが、ID 32 の海外は sbun = 2）
+    , j.genka genka  -- ID 32 の原価は海外（sbun = 2）の商品も円で入っている（2026-12-13 の CSV で確認。原価÷売上の中央値 39%）ので、そのまま
     , '1' SPEC
     , j.tintanka
     , j.touttanka
@@ -35,9 +35,9 @@ select
     , trunc(COALESCE(j.taxrate,8))
     , ' ' spdet
     , 0 tgenka
-    , '' del
+    , cast('' as varchar2(1)) del
     , decode(g.zkbn, 1, 2, decode(g.skbn, 0, 0, 1)) gskbn
-    , case trim(g.sbun) when '2' then 'USD' else 'JPY' end currency  -- 仕入区分 sbun の海外（ID 1 は 1、ID 32 は 2）
+    , 'JPY' currency  -- 原価が円なので JPY（USD にすると 02_after_load.sql がレート倍にする）
 from
     jyumei j 
     inner join goods g 

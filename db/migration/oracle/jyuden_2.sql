@@ -52,17 +52,17 @@ select
     , j.tesuuzn
     , j.nebikizn
     , j.taxtotal
-    , ''
-    , ''
-    , ''
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
+    , cast('' as varchar2(1))
     , s.torikbn
     , decode(trim(s.mcode),'ZZ0000093039','60',trim(s.mcode))
     , trim(s.scode)
     , s.jcode
     , s.pcode
-    , s.fcode1 daibunrui
+    , trim(s.fcode1) daibunrui
     , trim(s.fcode2) chubunrui
-    , ''
+    , cast('' as varchar2(1))
     , trim(s.fcode3) tcode1
     , 'false'
     , TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
@@ -74,19 +74,19 @@ select
             then nvl(replace (j.fmemo3, ','), '0') 
         else '0' 
         end daibiki
-    , '' ryoate
+    , cast('' as varchar2(1)) ryoate
     , j.denku jdstatus
-    , '' iadr
+    , cast('' as varchar2(1)) iadr
     , total8
     , total10
-    , '' dokono
+    , cast('' as varchar2(1)) dokono
     , case 
         when trim(s.mcode) IN ('405482', '409150') 
             then nvl(replace (j.fmemo2, ','), '0') 
         else '0' 
         end daibzei
-    , '' eidome
-    , '' eicode
+    , cast('' as varchar2(1)) eidome
+    , cast('' as varchar2(1)) eicode
     , 0 idenno 
     , trim(s.bcode) bcode
     , trim(s.bkcode) bkcode 

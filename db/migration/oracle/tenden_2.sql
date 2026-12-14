@@ -5,7 +5,7 @@ select
     , line
     , day
     , trim(scode)
-    , trim(gcode) GCODE
+    , trim(upper(gcode)) GCODE
     , suu
     , kubun
     , nvl(memo, ' ')
@@ -14,7 +14,7 @@ select
     , TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
     , '10'
     , trim(tcode)
-    , '' 
+    , cast('' as varchar2(1)) 
 from
     tenden 
 where

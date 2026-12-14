@@ -3,12 +3,12 @@ select
     2 "id"
     , denno
     , line
-    , trim(gcode) GCODE
+    , trim(upper(gcode)) GCODE
     , suu
     , nvl(memo, ' ')
     , 0 jdenno
     , 0 jline
-    , '' kako 
+    , cast('' as varchar2(1)) kako 
 from
     movden 
 where
