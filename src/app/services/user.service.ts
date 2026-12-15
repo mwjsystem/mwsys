@@ -9,6 +9,9 @@ import gql from "graphql-tag";
 import { ToastrService } from "@damjantonkli/ngx-toastr";
 import { environment } from './../../environments/environment';
 
+/** ログアウトした印（sessionStorage）。Auth0 から戻ってきたとき main.ts がログイン画面に切り替える */
+export const LOGGED_OUT_KEY = 'mwsys_logged_out';
+
 export class TmStmp {
   created_at!: Date | string;
   created_by!: string;
@@ -161,8 +164,10 @@ export class UserService {
   }
 
   logout(): void {
-    // Call this to log the user out of the application
-    console.log(environment.AUTH0_CLIENT_ID);
+    // Auth0 からトップ（/）に戻ってくると、ログイン必須のためすぐ Auth0 へ飛び、
+    // Google のログインが残っていると自動でログインし直して、画面を読み直しただけに見えていた。
+    // 戻ってきたらログイン画面（/login）を出すように、印を残す（main.ts で見る）
+    sessionStorage.setItem(LOGGED_OUT_KEY, '1');
     this.auth.logout(
       {
         clientId: environment.AUTH0_CLIENT_ID,
