@@ -4,6 +4,7 @@ import gql from 'graphql-tag';
 import { firstValueFrom } from 'rxjs';
 import { UserService } from './../services/user.service';
 import { ZAIKO_ZERO } from './../services/jyustock.service';
+import { delLogLines, delLogRow } from './../share/opelog/del-log';
 
 /** 区分: 1 = 出庫（展開元）、0 = 入庫（展開先） */
 export type TenKubun = 0 | 1;
@@ -226,6 +227,29 @@ export class TenkaiService {
     const done: TenDen = { ...d, cday };
     await this.save(done, [...this.zaikoOf(d.scode, d.day, d.cday, d.lines, -1), ...this.zaikoOf(d.scode, d.day, cday, d.lines)]);
     return done;
+  }
+
+  /**
+   * 削除。明細（伝票）を消し、在庫の展開出（依頼日）・展開入（完了日。未完了なら足していないので戻さない）を戻し、
+   * 操作ログに「展開削除」を書く。1 トランザクション。d は削除の直前に読み直した伝票
+   */
+  async remove(d: TenDen): Promise<void> {
+    const id = this.usrsrv.compid;
+    const { zinit, zinc } = this.zaikoRows(this.zaikoOf(d.scode, d.day, d.cday, d.lines, -1));
+    const log = delLogRow(id, EXTYPE_TENKAI, d.denno, d.scode, '展開削除 倉庫=' + d.scode + ' 依頼日=' + d.day + ' 完了日=' + (d.cday ?? '未完了')
+      + ' 出庫=' + delLogLines(d.lines.filter(l => l.kubun == KUBUN_OUT)) + ' 入庫=' + delLogLines(d.lines.filter(l => l.kubun == KUBUN_IN)),
+      this.usrsrv.staff?.code);
+    const Del = gql`
+      mutation del_tenden($id: smallint!, $dno: Int!, $zinit: [trzaiko_insert_input!]!, $zinc: [trzaiko_updates!]!, $log: tropelog_insert_input!) {
+        delete_trtenden(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { affected_rows }
+        insert_trzaiko(objects: $zinit, on_conflict: {constraint: trzaiko_pkey, update_columns: []}) { affected_rows }
+        update_trzaiko_many(updates: $zinc) { affected_rows }
+        insert_tropelog_one(object: $log) { extype }
+      }`;
+    const res = await firstValueFrom(this.apollo.mutate({ mutation: Del, variables: { id, dno: d.denno, zinit, zinc, log } }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('削除の結果がありません');
+    }
   }
 
   /** 伝票を探す（依頼日の範囲・倉庫・商品コード・未完了だけ）。伝票ごとにまとめ、新しい順 */

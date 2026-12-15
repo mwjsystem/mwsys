@@ -5,6 +5,9 @@
     }
     @if (mode==3 && den.denno) {
       <button mat-flat-button (click)="modeToUpd()" [color]="usrsrv.getColor(mode)"><mat-icon>edit</mat-icon>編集</button>
+      <button mat-flat-button (click)="remove()" [disabled]="busy" [color]="usrsrv.getColor(mode)">
+        <mat-icon matTooltip="この展開伝票を削除し、在庫の展開出・展開入を戻します。元に戻せません" matTooltipClass="ttips">delete</mat-icon>削除
+      </button>
     }
     @if (editable) {
       <button mat-flat-button (click)="save()" [disabled]="busy" [color]="usrsrv.getColor(mode)">

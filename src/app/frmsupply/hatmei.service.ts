@@ -3,6 +3,7 @@ import { Subject, Observable, firstValueFrom } from 'rxjs';
 import { FaxStatus, FaxStep } from './hat-forms';
 import { UserService } from './../services/user.service';
 import { ZAIKO_ZERO } from './../services/jyustock.service';
+import { delLogLines, delLogRow } from './../share/opelog/del-log';
 import gql from 'graphql-tag';
 import { Apollo } from 'apollo-angular';
 
@@ -293,6 +294,58 @@ export class HatmeiService {
       throw res.error ?? new Error('発注伝票 ' + denno + ' が見つかりません');
     }
     return res.data.update_trhatden_by_pk;
+  }
+
+  /** この発注伝票の明細を仕入れた仕入伝票の番号（あれば発注伝票は削除できない） */
+  async siiOf(denno: number): Promise<number[]> {
+    const Get = gql`
+      query get_hatsii($id: smallint!, $dno: Int!) {
+        trsiimei(where: {id: {_eq: $id}, hdenno: {_eq: $dno}}) { denno }
+      }`;
+    const res = await firstValueFrom(this.apollo.query<{ trsiimei: { denno: number }[] }>({
+      query: Get, fetchPolicy: 'network-only', variables: { id: this.usrsrv.compid, dno: denno }
+    }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('仕入伝票を読めませんでした');
+    }
+    return [...new Set(res.data.trsiimei.map(e => e.denno))].sort((a, b) => a - b);
+  }
+
+  /**
+   * 削除。1 トランザクションで次を書く:
+   *  ・発注明細・発注伝票を消す
+   *  ・在庫の発注数（trzaiko.hatu）を戻す
+   *  ・受発注（在庫種別 3）の受注明細の在庫状態詳細（発注伝票番号）を空にする（未発注に戻る。受注伝票を保存し直すと発注伝票を作り直す）
+   *  ・発注入荷待ち（在庫種別 8）の受注明細の、この発注明細への結び付け（在庫状態詳細「発注番号_行」）を外す
+   *  ・操作ログに「発注削除」を書く
+   * h は削除の直前に読み直した伝票。仕入済の明細がある伝票は呼ぶ前に止めること（siiOf）。
+   * Hasura の権限（staff）: trhatden の delete、tropelog の insert が要る
+   */
+  async delHatden(denno: number, h: mwI.Trhatden): Promise<{ juhat: number; links: number }> {
+    const id = this.usrsrv.compid;
+    const lines = h.vhatzns ?? [];
+    const { zinit, zinc } = this.hatuRows(this.hatuOf(h.scode, h.day as unknown as string, lines, -1));
+    const log = delLogRow(id, EXTYPE_HATDEN, denno, h.vcode == null ? null : String(h.vcode), '発注削除 仕入先=' + (h.vcode ?? '') + ' 倉庫=' + (h.scode ?? '')
+      + ' 発注日=' + String(h.day ?? '').slice(0, 10) + ' 合計=' + (h.total ?? 0) + ' ' + delLogLines(lines), this.usrsrv.staff?.code);
+    const Del = gql`
+      mutation del_hatden($id: smallint!, $dno: Int!, $sdno: String!, $links: [String!]!,
+        $zinit: [trzaiko_insert_input!]!, $zinc: [trzaiko_updates!]!, $log: tropelog_insert_input!) {
+        delete_trhatmei(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { affected_rows }
+        delete_trhatden(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { affected_rows }
+        juhat: update_trjyumei(where: {id: {_eq: $id}, spec: {_eq: "3"}, spdet: {_eq: $sdno}}, _set: {spdet: null}) { affected_rows }
+        links: update_trjyumei(where: {id: {_eq: $id}, spec: {_eq: "8"}, spdet: {_in: $links}}, _set: {spdet: null}) { affected_rows }
+        insert_trzaiko(objects: $zinit, on_conflict: {constraint: trzaiko_pkey, update_columns: []}) { affected_rows }
+        update_trzaiko_many(updates: $zinc) { affected_rows }
+        insert_tropelog_one(object: $log) { extype }
+      }`;
+    const res = await firstValueFrom(this.apollo.mutate<{ juhat: mwI.AffectedRows; links: mwI.AffectedRows }>({
+      mutation: Del,
+      variables: { id, dno: denno, sdno: String(denno), links: lines.map(l => denno + '_' + l.line), zinit, zinc, log }
+    }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('削除の結果がありません');
+    }
+    return { juhat: res.data.juhat.affected_rows, links: res.data.links.affected_rows };
   }
 
   getHdsta(hmei: Pick<mwI.Hatmei, 'inday' | 'yday' | 'ydaykbn'>[]): string {

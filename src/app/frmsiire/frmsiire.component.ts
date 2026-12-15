@@ -248,6 +248,74 @@ export class FrmsiireComponent extends BeforeunloadBase implements OnInit, After
     const lines = isNew ? siimei : this.nyuhik.increase(this.oldScode, this.oldLines, scode, siimei);
     await this.nyuhik.allocateAndNotify(this.denno, scode, lines);
   }
+  /**
+   * 削除: 仕入伝票・明細を消し、在庫の入荷数を戻す。発注伝票の発注残が戻り（入荷済の印・状況を直す）、
+   * この仕入で引き当てたまだ出荷していない受注明細は発注入荷待ちに戻る。操作ログに「仕入削除」が残る。元に戻せない
+   */
+  async deleteSii() {
+    const denno = this.denno;
+    if (!denno || this.mode != 3) {
+      return;
+    }
+    let s: (mwI.Trsiiden & { chk_at?: string | null }) | null;
+    try {
+      // 削除の直前に読み直す（入荷チェックで数量が直っていても、今の内容で戻す）
+      s = await this.smisrv.loadSiiden(denno);
+    } catch (e) {
+      this.usrsrv.toastErr('データベースエラー', '仕入伝票' + denno + 'を読めませんでした');
+      console.log('error deleteSii(read)', e);
+      return;
+    }
+    if (!s) {
+      this.usrsrv.toastWar('仕入伝票番号' + denno + 'は登録されていません');
+      return;
+    }
+    const lines = s.trsiimeis ?? [];
+    const hdennos = [...new Set(lines.map(m => Number(m.hdenno)).filter(n => n > 0))];
+    const notes: string[] = [];
+    if (hdennos.length) {
+      notes.push('・発注伝票 ' + hdennos.join('・') + ' の発注残が戻ります');
+    }
+    if (s.chk_at) {
+      notes.push('・倉庫で入荷チェック済です');
+    }
+    notes.push('・この仕入で引き当てた受注明細のうち、まだ出荷していないものは発注入荷待ちに戻ります');
+    const msg = '仕入伝票' + denno + ' を削除しますか？\n'
+      + '仕入先 ' + (this.vensrv.getVendor(String(s.vcode ?? ''))?.name ?? s.vcode ?? '') + '　入荷日 ' + String(s.inday ?? '').slice(0, 10) + '　明細 ' + lines.length + ' 行\n'
+      + '在庫の入荷数も戻します。削除した伝票は元に戻せません。\n\n' + notes.join('\n');
+    if (!window.confirm(msg)) {
+      return;
+    }
+    let r: { unhiki: number };
+    try {
+      r = await this.smisrv.delSiiden(denno, s);
+    } catch (e) {
+      this.usrsrv.toastErr('データベースエラー', '仕入伝票' + denno + 'の削除ができませんでした ' + (e as Error).message);
+      console.log('error deleteSii', e);
+      return;
+    }
+    this.usrsrv.toastSuc('仕入伝票' + denno + 'を削除しました'
+      + (r.unhiki ? '（引き当てていた受注明細 ' + r.unhiki + ' 行を発注入荷待ちに戻しました）' : ''));
+    try {
+      // 発注明細の入荷済の印と発注伝票の状況を直す（仕入が無くなったので、発注残のある行は入荷済でなくなる）
+      await this.smisrv.refreshHatden(hdennos, this.usrsrv.formatDate(new Date()), m => this.hmisrv.getHdsta(m));
+    } catch (e) {
+      console.log('error refreshHatden', e);
+      this.usrsrv.toastWar('仕入伝票は削除しましたが、発注伝票 ' + hdennos.join('・') + ' の状況を直せませんでした');
+    }
+    this.form.reset();
+    this.simeitbl().frmArr.clear();
+    this.simeitbl().refresh();
+    this.oldHnyu = [];
+    this.oldHdennos = [];
+    this.oldScode = null;
+    this.oldLines = [];
+    this.denno = 0;
+    this.form.markAsPristine();
+    this.refresh();
+    history.replaceState('', '', './frmsiire');
+  }
+
   get frmArr(): FormArray {
     return this.form.get('mtbl') as FormArray;
   }

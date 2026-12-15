@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { Subject, Observable, firstValueFrom } from 'rxjs';
 import { UserService } from './../services/user.service';
 import { ZAIKO_ZERO } from './../services/jyustock.service';
+import { delLogLines, delLogRow } from './../share/opelog/del-log';
 
 /** 操作ログ（tropelog）の作業区分（msbunrui kubun = extype）: 仕入伝票。DB のトリガー（db/20261119_siire.sql）と同じ値 */
 export const EXTYPE_SIIRE = '4';
@@ -188,6 +189,62 @@ export class SiimeiService {
       throw res.error ?? new Error('登録の結果がありません');
     }
     return res.data as InsSiidenResult;
+  }
+
+  /** 削除の前に読み直す（キャッシュを使わない）。入荷チェック済か（chk_at）も読む */
+  async loadSiiden(denno: number): Promise<(mwI.Trsiiden & { chk_at?: string | null }) | null> {
+    const res = await firstValueFrom(this.apollo.query<SiidenResult>({
+      query: this.GetTran, fetchPolicy: 'network-only', variables: { id: this.usrsrv.compid, dno: denno }
+    }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('仕入伝票を読めませんでした');
+    }
+    const s = res.data.trsiiden_by_pk;
+    if (!s) {
+      return null;
+    }
+    const Chk = gql`query get_siichk($id: smallint!, $dno: Int!) { trsiiden_by_pk(id: $id, denno: $dno) { chk_at } }`;
+    const c = await firstValueFrom(this.apollo.query<{ trsiiden_by_pk: { chk_at: string | null } | null }>({
+      query: Chk, fetchPolicy: 'network-only', variables: { id: this.usrsrv.compid, dno: denno }
+    }));
+    return { ...s, chk_at: c.data?.trsiiden_by_pk?.chk_at ?? null };
+  }
+
+  /**
+   * 削除。1 トランザクションで次を書く:
+   *  ・仕入明細・仕入伝票を消す
+   *  ・在庫の入荷数（trzaiko.hnyu）を戻す
+   *  ・この仕入で引き当てた受注明細（在庫種別 1・在庫状態詳細「仕入n」）のうち、まだ出荷していないもの（出荷日が空か今日より後）を
+   *    発注入荷待ち（在庫種別 8）に戻す（次の仕入で引き当て直す）
+   *  ・操作ログに「仕入削除」を書く
+   * 発注伝票の入荷済の印・状況は、呼んだあとに refreshHatden で直す（発注残が戻る）。s は削除の直前に読み直した伝票。
+   * Hasura の権限（staff）: trsiiden の delete、tropelog の insert が要る
+   */
+  async delSiiden(denno: number, s: mwI.Trsiiden): Promise<{ unhiki: number }> {
+    const id = this.usrsrv.compid;
+    const lines = s.trsiimeis ?? [];
+    const { zinit, zinc } = this.zaikoRows(this.hnyuOf(s.scode, s.inday as unknown as string, lines, -1));
+    const log = delLogRow(id, EXTYPE_SIIRE, denno, s.vcode == null ? null : String(s.vcode), '仕入削除 仕入先=' + (s.vcode ?? '') + ' 倉庫=' + (s.scode ?? '')
+      + ' 入荷日=' + String(s.inday ?? '').slice(0, 10) + ' 合計=' + (s.total ?? 0) + ' ' + delLogLines(lines), this.usrsrv.staff?.code);
+    const Del = gql`
+      mutation del_siiden($id: smallint!, $dno: Int!, $hiki: String!, $today: date!,
+        $zinit: [trzaiko_insert_input!]!, $zinc: [trzaiko_updates!]!, $log: tropelog_insert_input!) {
+        delete_trsiimei(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { affected_rows }
+        delete_trsiiden(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { affected_rows }
+        unhiki: update_trjyumei(where: {id: {_eq: $id}, spec: {_eq: "1"}, spdet: {_eq: $hiki},
+          _or: [{sday: {_is_null: true}}, {sday: {_gt: $today}}]}, _set: {spec: "8", spdet: null}) { affected_rows }
+        insert_trzaiko(objects: $zinit, on_conflict: {constraint: trzaiko_pkey, update_columns: []}) { affected_rows }
+        update_trzaiko_many(updates: $zinc) { affected_rows }
+        insert_tropelog_one(object: $log) { extype }
+      }`;
+    const res = await firstValueFrom(this.apollo.mutate<{ unhiki: mwI.AffectedRows }>({
+      mutation: Del,
+      variables: { id, dno: denno, hiki: '仕入' + denno, today: this.usrsrv.formatDate(new Date()), zinit, zinc, log }
+    }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('削除の結果がありません');
+    }
+    return { unhiki: res.data.unhiki.affected_rows };
   }
 
   /** 仕入明細から在庫の入荷数（trzaiko.hnyu）の増減を作る。倉庫は仕入伝票の倉庫、日付は入荷日。sign = -1 は読み込んだときの分の取り消し */

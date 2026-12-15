@@ -402,6 +402,42 @@ export class FrmtenkaiComponent implements AfterViewInit, OnBeforeunload {
     }
   }
 
+  /**
+   * 削除: 伝票を消し、在庫の展開出（依頼日）と、完了済なら展開入（完了日）を戻す。操作ログに「展開削除」が残る。元に戻せない
+   */
+  async remove() {
+    const denno = this.den.denno;
+    if (!denno || this.mode != 3) {
+      return;
+    }
+    this.busy = true;
+    this.cdRef.detectChanges();
+    try {
+      // 削除の直前に読み直す（スマホで展開完了にしていても、今の内容で在庫を戻す）
+      const d = await this.tensrv.load(denno);
+      if (!d) {
+        this.usrsrv.toastWar('展開伝票番号' + denno + 'は登録されていません');
+      } else if (confirm('展開伝票' + denno + ' を削除しますか？\n'
+        + '倉庫 ' + (this.strsrv.scds.find(s => s.value == d.scode)?.viewval ?? d.scode) + '　依頼日 ' + d.day
+        + '　' + (d.cday ? '完了日 ' + d.cday : '未完了') + '　明細 ' + d.lines.length + ' 行\n'
+        + '在庫の展開出' + (d.cday ? '・展開入' : '') + 'も戻します。削除した伝票は元に戻せません。')) {
+        await this.tensrv.remove(d);
+        this.usrsrv.toastSuc('展開伝票' + denno + 'を削除しました');
+        this.den = this.blank();
+        this.den.lines = [];
+        this.saved = null;
+        this.dno = 0;
+        this.dirty = false;
+        history.replaceState('', '', './frmtenkai');
+      }
+    } catch (e) {
+      this.usrsrv.toastErr('データベースエラー', '展開伝票' + denno + 'を削除できませんでした：' + (e as Error).message);
+      console.log('error remove tenden', e);
+    }
+    this.busy = false;
+    this.cdRef.detectChanges();
+  }
+
   // ===================== 操作ログ・指示書 =====================
   opelog() {
     if (!this.den.denno) {

@@ -338,6 +338,41 @@ export class FrmhgndenComponent implements AfterViewInit, OnBeforeunload {
     this.cdRef.detectChanges();
   }
 
+  /** 削除: 伝票を消し、在庫の入庫を戻す。操作ログに「入荷削除」が残る。締め日以前の伝票は消せない（変更と同じ）。元に戻せない */
+  async remove() {
+    const denno = this.den.denno;
+    if (!denno || this.mode != 3) {
+      return;
+    }
+    this.busy = true;
+    this.cdRef.detectChanges();
+    try {
+      // 削除の直前に読み直す（ほかの画面で変わっていても、今の内容で在庫を戻す）
+      const d = await this.hgnsrv.load(denno);
+      if (!d) {
+        this.usrsrv.toastWar('発注外入荷伝票番号' + denno + 'は登録されていません');
+      } else if (this.closesrv.isClosed(d.day)) {
+        this.usrsrv.toastWar('日付が締め日（' + this.closesrv.closeday + '）以前のため削除できません');
+      } else if (confirm('発注外入荷伝票' + denno + ' を削除しますか？\n'
+        + '倉庫 ' + (this.strsrv.scds.find(s => s.value == d.scode)?.viewval ?? d.scode) + '　日付 ' + d.day + '　明細 ' + d.lines.length + ' 行\n'
+        + '在庫の入庫も戻します。削除した伝票は元に戻せません。')) {
+        await this.hgnsrv.remove(d);
+        this.usrsrv.toastSuc('発注外入荷伝票' + denno + 'を削除しました');
+        this.den = this.blank();
+        this.den.lines = [];
+        this.saved = null;
+        this.dno = 0;
+        this.dirty = false;
+        history.replaceState('', '', './frmhgnden');
+      }
+    } catch (e) {
+      this.usrsrv.toastErr('データベースエラー', '発注外入荷伝票' + denno + 'を削除できませんでした：' + (e as Error).message);
+      console.log('error remove hgnden', e);
+    }
+    this.busy = false;
+    this.cdRef.detectChanges();
+  }
+
   opelog() {
     if (!this.den.denno) {
       return;

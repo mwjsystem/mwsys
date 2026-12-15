@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { UserService } from './../services/user.service';
 import { ZAIKO_ZERO } from './../services/jyustock.service';
 import { TenkaiService } from './../frmtenkai/tenkai.service';
+import { delLogLines, delLogRow } from './../share/opelog/del-log';
 
 /** 操作ログ（tropelog）の作業区分（msbunrui kubun = extype）: 破棄伝票。DB のトリガー（db/20261115_chosei.sql）と同じ値 */
 export const EXTYPE_CHOSEI = '11';
@@ -171,6 +172,28 @@ export class ChoseiService {
     const res = await firstValueFrom(this.apollo.mutate({ mutation: Save, variables: { id, dno: d.denno, objs, zinit, zinc } }));
     if (res.error || !res.data) {
       throw res.error ?? new Error('保存の結果がありません');
+    }
+  }
+
+  /**
+   * 削除。明細（伝票）を消し、在庫の破棄（haki）を戻し、操作ログに「調整削除」を書く。1 トランザクション。
+   * d は削除の直前に読み直した伝票
+   */
+  async remove(d: ChoDen): Promise<void> {
+    const id = this.usrsrv.compid;
+    const { zinit, zinc } = this.zaikoRows(this.zaikoOf(d.scode, d.day, d.lines, -1));
+    const log = delLogRow(id, EXTYPE_CHOSEI, d.denno, d.scode, '調整削除 倉庫=' + d.scode + ' 日付=' + d.day + ' '
+      + delLogLines(d.lines.map(l => ({ gcode: l.gcode, suu: (l.zo ? '+' : '-') + l.suu }))), this.usrsrv.staff?.code);
+    const Del = gql`
+      mutation del_choden($id: smallint!, $dno: Int!, $zinit: [trzaiko_insert_input!]!, $zinc: [trzaiko_updates!]!, $log: tropelog_insert_input!) {
+        delete_trchoden(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { affected_rows }
+        insert_trzaiko(objects: $zinit, on_conflict: {constraint: trzaiko_pkey, update_columns: []}) { affected_rows }
+        update_trzaiko_many(updates: $zinc) { affected_rows }
+        insert_tropelog_one(object: $log) { extype }
+      }`;
+    const res = await firstValueFrom(this.apollo.mutate({ mutation: Del, variables: { id, dno: d.denno, zinit, zinc, log } }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('削除の結果がありません');
     }
   }
 

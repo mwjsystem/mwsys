@@ -22,6 +22,7 @@ import { HatprintComponent, HatprintData } from './hatprint.component';
 import { FAX_EMPTY, FAX_STEPS, FaxStatus, FaxStep } from './hat-forms';
 import { OpelogComponent, OpelogParam } from './../share/opelog/opelog.component';
 import { filter } from 'rxjs/operators';
+import { firstValueFrom } from 'rxjs';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -233,6 +234,71 @@ export class FrmsupplyComponent extends BeforeunloadBase implements OnInit, Afte
     }
     const data: HatprintData = { denno: this.denno };
     this.dialog.open(HatprintComponent, { width: '640px', maxWidth: '95vw', data });
+  }
+
+  /**
+   * 削除: 発注伝票・明細を消し、在庫の発注数を戻す。受発注の受注明細は未発注に戻り、発注入荷待ちの受注明細の結び付けを外す。
+   * 仕入済の明細がある伝票は削除できない（先に仕入伝票を削除する）。操作ログに「発注削除」が残る。元に戻せない
+   */
+  async deleteHat() {
+    const denno = this.denno;
+    if (!denno || this.mode != 3) {
+      return;
+    }
+    let h: mwI.Trhatden | null;
+    let siis: number[];
+    try {
+      // 削除の直前に読み直す（ほかの画面で変わっていても、今の内容で戻す）
+      h = await firstValueFrom(this.hmisrv.qryHatden(denno));
+      siis = await this.hmisrv.siiOf(denno);
+    } catch (e) {
+      this.usrsrv.toastErr('データベースエラー', '発注伝票' + denno + 'を読めませんでした');
+      console.log('error deleteHat(read)', e);
+      return;
+    }
+    if (!h) {
+      this.usrsrv.toastWar('発注伝票番号' + denno + 'は登録されていません');
+      return;
+    }
+    if (siis.length) {
+      this.usrsrv.toastWar('発注伝票' + denno + 'は仕入済の明細があるため削除できません（仕入伝票 ' + siis.join('・') + '）。先に仕入伝票を削除してください');
+      return;
+    }
+    const lines = h.vhatzns ?? [];
+    const f = h as mwI.Trhatden & Partial<FaxStatus>;
+    const notes: string[] = [];
+    if (lines.some(l => Number(l.jdenno) > 0)) {
+      const js = [...new Set(lines.filter(l => Number(l.jdenno) > 0).map(l => l.jdenno))];
+      notes.push('・受注伝票 ' + js.join('・') + ' の受発注から作った発注です。受注伝票の明細は「未発注」に戻ります（受注伝票を保存し直すと、発注伝票がまた作られます）');
+    }
+    if (f.ofax_at) {
+      notes.push('・発注先へ FAX 済です。仕入先への取消の連絡は別に行ってください');
+    }
+    const msg = '発注伝票' + denno + ' を削除しますか？\n'
+      + '仕入先 ' + (this.vensrv.getVendor(String(h.vcode ?? ''))?.name ?? h.vcode ?? '') + '　明細 ' + lines.length + ' 行\n'
+      + '在庫の発注数も戻します。削除した伝票は元に戻せません。'
+      + (notes.length ? '\n\n' + notes.join('\n') : '');
+    if (!window.confirm(msg)) {
+      return;
+    }
+    try {
+      const r = await this.hmisrv.delHatden(denno, h);
+      this.usrsrv.toastSuc('発注伝票' + denno + 'を削除しました'
+        + (r.juhat ? '（受発注の受注明細 ' + r.juhat + ' 行を未発注に戻しました）' : '')
+        + (r.links ? '（発注入荷待ちの受注明細 ' + r.links + ' 行の割り当てを外しました）' : ''));
+      this.form.reset();
+      this.hmeitbl().frmArr.clear();
+      this.hmeitbl().refresh();
+      this.oldHatu = [];
+      this.fax = { ...FAX_EMPTY };
+      this.denno = 0;
+      this.form.markAsPristine();
+      this.refresh();
+      history.replaceState('', '', './frmsupply');
+    } catch (e) {
+      this.usrsrv.toastErr('データベースエラー', '発注伝票' + denno + 'の削除ができませんでした ' + (e as Error).message);
+      console.log('error deleteHat', e);
+    }
   }
 
   /** FAX の流れの段階が済か */

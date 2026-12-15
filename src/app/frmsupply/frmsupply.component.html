@@ -9,6 +9,9 @@
       <button mat-flat-button (click)="modeToUpd()" [color]="usrsrv.getColor(mode)">
         <mat-icon>edit</mat-icon>編集
       </button>
+      <button mat-flat-button (click)="deleteHat()" [color]="usrsrv.getColor(mode)">
+        <mat-icon matTooltip="この発注伝票を削除し、在庫の発注数を戻します。仕入済の明細がある伝票は削除できません。元に戻せません" matTooltipClass="ttips">delete</mat-icon>削除
+      </button>
     }
     @if (mode!=3) {
       <button mat-flat-button (click)="save()" [disabled]="!canSave()" [color]="usrsrv.getColor(mode)">
