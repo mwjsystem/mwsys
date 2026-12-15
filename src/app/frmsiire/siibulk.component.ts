@@ -257,7 +257,7 @@ export class SiibulkComponent implements AfterViewInit {
           created_at: now, created_by: by, updated_at: now, updated_by: by
         } as unknown as SiidenNew);
         lines.forEach((l, k) => meis.push({
-          id, denno, line: k + 1, inday: this.inday, gcode: l.gcode, suu: Number(l.recv), genka: l.genka, money: this.money(l),
+          id, denno, line: k + 1, inday: this.inday, scode: g.head.scode, gcode: l.gcode, suu: Number(l.recv), genka: l.genka, money: this.money(l),
           taxrate: l.taxrate, mmemo: l.mmemo, spec: l.spec, hdenno: l.denno, hline: l.line, mtax: l.mtax
         } as unknown as SiimeiInput));
         zaiko.push(...this.smisrv.hnyuOf(g.head.scode, this.inday, lines.map(l => ({ gcode: l.gcode, suu: Number(l.recv) }))));

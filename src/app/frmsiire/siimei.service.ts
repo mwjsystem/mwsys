@@ -26,6 +26,8 @@ import { Apollo } from 'apollo-angular';
 export type SiimeiInput = Pick<mwI.Siimei, 'line' | 'inday' | 'gcode' | 'suu' | 'genka' | 'money' | 'taxrate' | 'mmemo' | 'spec' | 'hdenno' | 'hline' | 'mtax'> & {
   id: number;
   denno: number;
+  /** 倉庫（伝票の倉庫と同じ。DB では空を許さない列。以前は入れていなくて、仕入伝票の登録・変更の保存が失敗した） */
+  scode: string | null;
 };
 /** 保存時に仕入伝票（trsiiden）の更新へ渡す値。inday は日付文字列 */
 export type SiidenSet = Pick<mwI.Siiden, 'vcode' | 'scode' | 'tcode' | 'dmemo' | 'gtotal' | 'tax' | 'total' | 'updated_by' | 'currency'> & {

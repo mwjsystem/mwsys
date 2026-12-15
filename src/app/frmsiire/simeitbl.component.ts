@@ -207,6 +207,8 @@ export class SimeitblComponent implements OnInit {
           line: this.usrsrv.editFrmval(control, 'line'),
           // 明細の入荷日は伝票の入荷日（明細に入荷日の欄は無い）
           inday: this.usrsrv.editFrmday(this.parentForm(), 'inday'),
+          // 明細の倉庫は伝票の倉庫（明細に倉庫の欄は無い）
+          scode: this.usrsrv.editFrmval(this.parentForm(), 'scode'),
           gcode: this.usrsrv.editFrmval(control, 'gcode'),
           suu: this.usrsrv.editFrmval(control, 'suu'),
           genka: this.usrsrv.editFrmval(control, 'genka'),
