@@ -57,7 +57,11 @@ export class RakutenService {
     return res.data as T;
   }
 
-  /** 電話番号で顧客を探す（削除済を除く。自宅住所〈枝番 0〉の一致を優先し、同じなら顧客コードの小さい方） */
+  /**
+   * 電話番号で顧客を探す（削除済を除く。自宅住所〈枝番 0〉の一致を優先し、同じなら顧客コードの小さい方）。
+   * 見るのは顧客本人の住所（枝番 0：基本住所、1：その他住所）だけ。別納先（枝番 2 以上）の電話番号に一致しても、
+   * その顧客にはせず新規の顧客として登録する（別納先は届け先なので、注文者とは別の人のことがある）
+   */
   private async findByTel(tels: string[]): Promise<Map<string, string>> {
     const ret = new Map<string, string>();
     const keys = [...new Set(tels.map(digits).filter(e => e.length >= 9))];
@@ -68,7 +72,7 @@ export class RakutenService {
     const forms = keys.flatMap(k => [k, ...tels.filter(t => digits(t) == k)]);
     const Get = gql`
       query get_rkt_tel($id: smallint!, $tels: [String!]!) {
-        msmadr(where: {id: {_eq: $id}, tel: {_in: $tels}, _or: [{del: {_is_null: true}}, {del: {_eq: false}}]}, order_by: [{eda: asc}, {mcode: asc}]) { mcode eda tel }
+        msmadr(where: {id: {_eq: $id}, tel: {_in: $tels}, eda: {_lt: 2}, _or: [{del: {_is_null: true}}, {del: {_eq: false}}]}, order_by: [{eda: asc}, {mcode: asc}]) { mcode eda tel }
       }`;
     const q = await this.query<{ msmadr: { mcode: string; eda: number; tel: string }[] }>(Get, { id: this.usrsrv.compid, tels: [...new Set(forms)] });
     const mcodes = [...new Set(q.msmadr.map(e => e.mcode))];
