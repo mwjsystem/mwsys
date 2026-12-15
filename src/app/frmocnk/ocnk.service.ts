@@ -7,6 +7,7 @@ import { JyuStockService } from './../services/jyustock.service';
 import { JyuDefaultService, SKBN_URIAGE } from './../services/jyudefault.service';
 import { JDST } from './../frmship/ship-forms';
 import { OcnkConf, OcnkDojo, OcnkHaiso, OcnkOrder, exTax, isDaibiki, taxOf } from './ocnk-parse';
+import { lineMoney } from './../frmrakuten/rakuten-parse';
 
 /** 変換表一式 */
 export type OcnkMaster = Pick<OcnkConf, 'haiso' | 'pay' | 'time'>;
@@ -190,10 +191,22 @@ export class OcnkService {
     const denno = await this.getNext(KEY_DENNO);
 
     // 6. 明細・明細在庫・在庫（在庫は行が無ければ作成 → 受注数(jyut)を加算）
-    const mei = o.lines.map((l, i) => ({
-      id, denno, line: i + 1, scode: l.scode || WEB_SCODE, gcode: l.gcode, gtext: nz(l.gtext), suu: Math.round(l.suu), tanka: l.tanka, money: l.money,
-      mtax: nz(l.mtax), mmemo: nz(l.memo), gskbn: st.gsk.get(l.gcode), del: false
-    }));
+    // 税抜・税込・消費税・税率・原価も入れる（以前は money だけで、受注伝票で送料などの在庫を見ない行の金額が空になり、送料計・合計に入らなかった）
+    const tk = await this.tankas([...new Set(o.lines.map(l => l.gcode))]);
+    const mei = o.lines.map((l, i) => {
+      const suu = Math.round(l.suu);
+      const t = tk.get(l.gcode);
+      const taxrate = Number(t?.taxrate ?? 10) || 10;
+      const genka = Number(t?.genka ?? 0) || 0;
+      // おちゃのこの金額は税込。税区分が空なら内税とみなす（伝票の合計と同じ）
+      const mtax = nz(l.mtax) ?? '1';
+      const m = lineMoney({ tanka: l.tanka, suu, mtax, taxrate });
+      return {
+        id, denno, line: i + 1, scode: l.scode || WEB_SCODE, gcode: l.gcode, gtext: nz(l.gtext), suu, tanka: l.tanka, money: m.money,
+        toutmoney: m.tout, tinmoney: m.tin, taxmoney: m.tax, taxrate: String(taxrate), genka, tgenka: Math.round(genka * suu),
+        mtax, mmemo: nz(l.memo), gskbn: st.gsk.get(l.gcode), del: false
+      };
+    });
     // 倉庫は明細ごと（倉庫ごとに在庫の行を作る）
     const mzai: object[] = [];
     const zinit: object[] = [];
@@ -245,6 +258,20 @@ export class OcnkService {
     o.mcode = mcode;
     o.denno = denno;
     return '登録済' + (isNew ? '（会員新規 ' + mcode + '）' : '');
+  }
+
+  /** 商品ごとの税率・原価（単価マスタの最新の行） */
+  private async tankas(gcodes: string[]): Promise<Map<string, { taxrate: string | null; genka: number | null }>> {
+    const Get = gql`
+      query get_ocnk_tanka($id: smallint!, $gcodes: [String!]!) {
+        msgoods(where: {id: {_eq: $id}, gcode: {_in: $gcodes}}) {
+          gcode
+          msgtankas(limit: 1, order_by: {day: desc}) { genka taxrate }
+        }
+      }`;
+    const q = await this.query<{ msgoods: { gcode: string; msgtankas: { genka: number | null; taxrate: string | null }[] }[] }>(
+      Get, { id: this.usrsrv.compid, gcodes });
+    return new Map(q.msgoods.filter(g => g.msgtankas[0]).map(g => [g.gcode, g.msgtankas[0]]));
   }
 
   private async getNext(key: string): Promise<number> {

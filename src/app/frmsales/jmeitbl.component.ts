@@ -1134,6 +1134,14 @@ export class JmeitblComponent implements OnInit {
         }
       }
     });
+    // 在庫品・セット品の行は setPable のあとで計算し直すが、送料（Z01）などの在庫を見ない行は計算されない。
+    // 金額が空の行（おちゃのこ取込で作った伝票など）はここで計算する（空のままだと税込金額が出ず、送料計・合計にも入らない）
+    this.frmArr.controls.forEach((ctl, k) => {
+      const r = ctl.getRawValue();
+      if (r.gskbn != '0' && r.gskbn != '1' && r.gcode && (r.toutmoney == null || r.tinmoney == null || r.taxmoney == null)) {
+        this.calcMei(k);
+      }
+    });
     this.refresh();
   }
 
