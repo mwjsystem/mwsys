@@ -162,7 +162,8 @@
         target="_blank">
         <mat-icon>menu_book</mat-icon>業務マニュアル
       </a>
-      <button mat-menu-item [matMenuTriggerFor]="setmenu">
+      <!-- この form には FormsModule が無いので、type の無いボタンは押すとフォームの送信（画面の読み直し）になる。ボタンには type="button" を付ける -->
+      <button mat-menu-item type="button" [matMenuTriggerFor]="setmenu">
         <mat-icon>settings</mat-icon>初期設定(ﾀﾞｳﾝﾛｰﾄﾞを使用する場合)
       </button>
       <!-- form の中なので type="button" にする（無いと送信ボタンになり、押すとページが読み込み直される） -->
@@ -207,13 +208,13 @@
       ユーザ名：{{usrsrv.userInfo['nickname']}}({{usrsrv.userInfo['name']}})</p>
       <p mat-menu-item style="pointer-events: none;">接続先DB：{{db}}</p>
       @if (db=='本番環境') {
-        <button class="place-self-end" mat-button (click)="setDB(true)">
+        <button class="place-self-end" mat-button type="button" (click)="setDB(true)">
         テスト環境へ切替(画面再読込)</button>
       }
       @if (db=='テスト環境') {
-        <button mat-button (click)="setDB(false)"> 本番環境へ切替(画面再読込)</button>
+        <button mat-button type="button" (click)="setDB(false)"> 本番環境へ切替(画面再読込)</button>
       }
-      <button mat-menu-item (click)="usrsrv.logout();">
+      <button mat-menu-item type="button" (click)="usrsrv.logout();">
         <mat-icon>exit_to_app</mat-icon>
         <span>ログアウト</span>
       </button>
