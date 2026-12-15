@@ -73,7 +73,7 @@
       <th mat-header-cell *matHeaderCellDef>数量</th>
       <td mat-cell *matCellDef="let row; let i = index" [formGroupName]="getIdx(i)">
         <mat-form-field style="width:4em;">
-          <input type="number" matInput formControlName="suu" class="i_num" (change)="calcTot()">
+          <input type="number" matInput formControlName="suu" class="i_num no-spin" (change)="calcTot()">
         </mat-form-field>
       </td>
     </ng-container>

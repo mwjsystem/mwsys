@@ -12,6 +12,18 @@ export function isEmptyMei(row: AbstractControl): boolean {
   return blank(row.get('gcode')?.value) && blank(row.get('suu')?.value);
 }
 
+/**
+ * 商品コードを読み込んだ行で、数量が空なら 1 を入れる（改善要望：数量の初期値は 1）。
+ * 空の行（商品コードも数量も空）を保存の前に消す仕組みがあるので、行を作るときではなく商品コードが決まったときに入れる。
+ * 入っている数量（貼り付け・既存の伝票・品番の入れ直し）は変えない
+ */
+export function setSuu1(row: AbstractControl): void {
+  const c = row.get('suu');
+  if (c && c.enabled && blank(c.value)) {
+    c.setValue(1);
+  }
+}
+
 /** 空の明細行を除けば保存できるか（空でない明細が 1 行以上あり、ほかの項目にエラーが無い） */
 export function validIgnoringEmpty(form: FormGroup, arrName = 'mtbl'): boolean {
   if (form.valid) {

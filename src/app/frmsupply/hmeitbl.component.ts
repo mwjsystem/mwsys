@@ -2,6 +2,7 @@ import { Component, OnInit, ViewChildren, QueryList, ElementRef, ChangeDetectorR
 import { FormBuilder, FormGroup, FormControl, Validators, FormArray, AbstractControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { MatTableDataSource, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow } from '@angular/material/table';
 import { MatPaginator } from '@angular/material/paginator';
+import { setSuu1 } from '../share/mei-row';
 import { MatDialog, MatDialogConfig } from "@angular/material/dialog";
 import { GcdhelpComponent } from './../share/gcdhelp/gcdhelp.component';
 import { UserService } from './../services/user.service';
@@ -217,6 +218,7 @@ export class HmeitblComponent implements OnInit {
           this.frmArr.controls[i].patchValue(msgds);
           this.frmArr.controls[i].patchValue(msgds.msgtankas[0]);
           this.frmArr.controls[i].patchValue({ day: this.parentCtl().day.value, mtax: this.parentCtl().mtax.value });
+          setSuu1(this.frmArr.controls[i]);
           this.calcTot();
         }
         this.hmisrv.subject.next(true);

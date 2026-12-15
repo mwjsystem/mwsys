@@ -156,8 +156,9 @@
     <th mat-header-cell *matHeaderCellDef class="i_num">数量</th>
     <td mat-cell *matCellDef="let row; let i =index" [formGroupName]="getIdx(i)">
       <mat-form-field style="width:4em;">
-        <input type="number" [tabIndex]="hidx + i * mcols + 2" matInput formControlName="suu" class="i_num"
-          (change)="calcMei(getIdx(i))">
+        <!-- 入ってきたら中身を選ぶ（品番を入れると数量に 1 が入るので、そのまま打てば置き換わる） -->
+        <input type="number" [tabIndex]="hidx + i * mcols + 2" matInput formControlName="suu" class="i_num no-spin"
+          (change)="calcMei(getIdx(i))" (focus)="$any($event.target).select()">
       </mat-form-field>
     </td>
   </ng-container>

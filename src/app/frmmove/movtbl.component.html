@@ -89,7 +89,8 @@
         <th mat-header-cell *matHeaderCellDef>数量</th>
         <td mat-cell *matCellDef="let row; let i = index" [formGroupName]="getIdx(i)">
           <mat-form-field style="width:4em;">
-            <input type="number" matInput formControlName="suu" class="i_num" [tabIndex]="hidx + i * mcols + 2" >
+            <input type="number" matInput formControlName="suu" class="i_num no-spin" [tabIndex]="hidx + i * mcols + 2"
+              (focus)="$any($event.target).select()">
           </mat-form-field>
         </td>
       </ng-container>

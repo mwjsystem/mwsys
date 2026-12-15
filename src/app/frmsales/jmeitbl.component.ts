@@ -36,7 +36,7 @@ import { TabDirective } from '../core/directives/tabidx/tab.directive';
 import { NuminputDirective } from '../core/directives/numinput.directive';
 import { GridNavDirective } from '../core/directives/gridnav.directive';
 import { sijiOf } from '../frmsiji/siji';
-import { dropEmptyMei, validIgnoringEmpty } from '../share/mei-row';
+import { dropEmptyMei, setSuu1, validIgnoringEmpty } from '../share/mei-row';
 import { rowCtl, objectToArray } from '../core/form-helpers';
 import { DecimalPipe, PercentPipe } from '@angular/common';
 
@@ -809,6 +809,7 @@ export class JmeitblComponent implements OnInit {
             this.frmArr.controls[i].patchValue(t0);
           }
           this.frmArr.controls[i].patchValue({ scode: this.parentForm().value.scode });
+          setSuu1(this.frmArr.controls[i]);
           let lctanka: number | null = null;
           let lcgenka: number = 0;
           if (t0 && t0c && t0c != 'JPY') {
