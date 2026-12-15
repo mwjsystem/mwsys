@@ -2,7 +2,7 @@ import { Component, OnInit, ChangeDetectionStrategy, inject } from '@angular/cor
 import { MatButtonModule } from '@angular/material/button';
 import { AuthService } from '@auth0/auth0-angular';
 
-/** ログアウトしたあとに出す画面（UserService.logout → Auth0 → main.ts がここへ切り替える） */
+/** ログアウトしたあとに出す画面（UserService.logout → Auth0 のログアウト → ここへ戻る） */
 @Component({
     selector: 'app-login',
     templateUrl: './login.component.html',
