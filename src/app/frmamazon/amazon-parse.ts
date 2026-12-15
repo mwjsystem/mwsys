@@ -51,12 +51,8 @@ export interface AmzOrder {
 const COLS = { po: 'PO', center: '配送センター', asin: 'ASIN', jan: '製品コード', model: 'モデル番号', name: '商品名',
   from: 'ウィンドウ開始日', to: 'ウィンドウ終了日', irai: '依頼数量', qty: '受領予定の数量', price: '仕入価格' } as const;
 
-/**
- * 2026/12 ごろからの CSV は「ウィンドウ終了日」が無く、「指定時間帯の始まり」「ウィンドウ開始日」の順に並ぶ。
- * 値は 12/15・12/18 のように、前が開始日・後が終了日（Amazon 側の見出しの訳がずれている）。
- * この形式のときは「指定時間帯の始まり」を開始日、「ウィンドウ開始日」を終了日として読む
- */
-const NEW_FROM = '指定時間帯の始まり';
+/** 「ウィンドウ開始日」の列が無いときは、この見出しの列を開始日として読む（今の CSV の 11 列目） */
+const ALT_FROM = '指定時間帯の始まり';
 
 const num = (s: string): number => {
   const n = Number((s ?? '').replace(/[^0-9.\-]/g, ''));
@@ -74,13 +70,10 @@ export function parseAmazon(rows: string[][]): AmzOrder[] {
   const head = rows[0]?.map(e => e.trim()) ?? [];
   const idx = {} as Record<keyof typeof COLS, number>;
   const missing: string[] = [];
-  const newForm = head.includes(NEW_FROM) && !head.includes(COLS.to);
   (Object.keys(COLS) as (keyof typeof COLS)[]).forEach(k => {
     idx[k] = head.indexOf(COLS[k]);
-    if (newForm && k === 'from') {
-      idx[k] = head.indexOf(NEW_FROM);
-    } else if (newForm && k === 'to') {
-      idx[k] = head.indexOf(COLS.from);
+    if (k === 'from' && idx[k] < 0) {
+      idx[k] = head.indexOf(ALT_FROM);
     }
     if (idx[k] < 0) {
       missing.push(COLS[k]);
