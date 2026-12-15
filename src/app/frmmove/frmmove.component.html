@@ -9,6 +9,9 @@
       <button mat-flat-button (click)="modeToUpd()" [color]="usrsrv.getColor(mode)">
         <mat-icon>edit</mat-icon>編集
       </button>
+      <button mat-flat-button (click)="deleteMove()" [color]="usrsrv.getColor(mode)">
+        <mat-icon matTooltip="この移動伝票を削除し、在庫の移動数（出庫倉庫・入庫倉庫）を戻します。元に戻せません" matTooltipClass="ttips">delete</mat-icon>削除
+      </button>
       <button mat-flat-button (click)="shipMove()" [disabled]="shipBusy || !form.value.hcode" [color]="usrsrv.getColor(mode)">
         <mat-icon matTooltip="この移動伝票の出荷指示フォルダ（出荷指示書・送り状 CSV）を NAS に作成します。配送方法を入力して下さい" matTooltipClass="ttips">local_shipping</mat-icon>出荷指示
       </button>

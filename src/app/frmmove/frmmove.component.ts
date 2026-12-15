@@ -21,6 +21,7 @@ import { MdnohelpComponent } from './../share/mdnohelp/mdnohelp.component';
 import { MovtblComponent } from './movtbl.component';
 import { BeforeunloadBase } from '../beforeunload-base';
 import { filter } from 'rxjs/operators';
+import { firstValueFrom } from 'rxjs';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -291,6 +292,63 @@ export class FrmmoveComponent extends BeforeunloadBase implements OnInit {
     }
     const data: OpelogParam = { extype: EXTYPE_MOVE, keycode: String(this.denno), title: '移動伝票 ' + this.denno, table: 'trmovsub' };
     this.dialog.open(OpelogComponent, { width: '900px', maxWidth: '95vw', data: data });
+  }
+
+  /**
+   * 削除: 伝票・明細を消し、在庫の移動数（入庫倉庫・出庫倉庫）を戻す。操作ログに「移動削除」が残る。元に戻せない。
+   * 倉庫確認で数量が直っていることがあるので、削除の直前に読み直した内容で在庫を戻す
+   */
+  async deleteMove() {
+    const denno = this.denno;
+    if (!denno || this.mode != 3) {
+      return;
+    }
+    let m: Movsub | null;
+    try {
+      m = await firstValueFrom(this.movsrv.qryMovden(denno));
+    } catch (e) {
+      this.usrsrv.toastErr('データベースエラー', '移動伝票' + denno + 'を読めませんでした');
+      console.log('error deleteMove(read)', e);
+      return;
+    }
+    if (!m) {
+      this.usrsrv.toastWar('移動伝票' + denno + 'は登録されていません');
+      return;
+    }
+    const name = (c: string) => this.strsrv.scds.find(s => s.value == c)?.viewval ?? c;
+    const notes: string[] = [];
+    if (m.chk_at) {
+      notes.push('・倉庫で数量を確認済です');
+    }
+    if (m.ship_at) {
+      notes.push('・出荷指示フォルダを作成済です（NAS のフォルダ・送り状は消えません）');
+    }
+    if ((m.trmovdens ?? []).some(e => e.jdenno)) {
+      notes.push('・受注伝票の在庫不足から作った移動伝票です');
+    }
+    const msg = '移動伝票' + denno + ' を削除しますか？\n'
+      + '出庫 ' + name(m.outcode) + ' → 入庫 ' + name(m.incode) + '　明細 ' + (m.trmovdens ?? []).length + ' 行\n'
+      + '在庫の移動数も戻します。削除した伝票は元に戻せません。'
+      + (notes.length ? '\n\n' + notes.join('\n') : '');
+    if (!window.confirm(msg)) {
+      return;
+    }
+    try {
+      await this.movsrv.delMovden(denno, m);
+      this.usrsrv.toastSuc('移動伝票' + denno + 'を削除しました');
+      this.form.reset();
+      this.movtbl().frmArr.clear();
+      this.movtbl().trzaiko = [];
+      this.movtbl().refresh();
+      this.chk = { at: null, by: null, memo: null };
+      this.denno = 0;
+      this.form.markAsPristine();
+      this.refresh();
+      history.replaceState('', '', './frmmove');
+    } catch (e) {
+      this.usrsrv.toastErr('データベースエラー', '移動伝票' + denno + 'の削除ができませんでした ' + (e as Error).message);
+      console.log('error deleteMove', e);
+    }
   }
 
   /** 帳票（移動伝票・キープ伝票・本社引取・発送依頼・織マーク付け依頼・お渡し依頼・大会リスト） */

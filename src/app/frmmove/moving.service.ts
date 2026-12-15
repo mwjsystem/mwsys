@@ -74,6 +74,8 @@ export class Movsub {
   chk_at?: string | null;
   chk_by?: string | null;
   chkmemo?: string | null;
+  /** 出荷指示フォルダを作った日時（frmship の出荷指示） */
+  ship_at?: string | null;
   trmovdens!: Movden[];
   constructor(init?: Partial<Movsub>) {
     Object.assign(this, init);
@@ -114,6 +116,8 @@ interface InsZaikoResult { insert_trzaiko: mwI.AffectedRows }
 export interface UpdMovdenResult { update_trmovsub: mwI.AffectedRows; delete_trmovden: mwI.AffectedRows; insert_trmovden: mwI.AffectedRows }
 /** ins_movsub ミューテーションの結果 */
 export interface InsMovdenResult { insert_trmovsub: mwI.AffectedRows; insert_trmovden: mwI.AffectedRows }
+/** del_movsub ミューテーションの結果 */
+export interface DelMovdenResult { delete_trmovden: mwI.AffectedRows; delete_trmovsub: mwI.AffectedRows }
 @Injectable({
   providedIn: 'root'
 })
@@ -150,6 +154,7 @@ export class MovingService {
         chk_at
         chk_by
         chkmemo
+        ship_at
         trmovdens(order_by: {line: asc}) {
           line
           gcode
@@ -393,6 +398,80 @@ export class MovingService {
       throw res.error ?? new Error('移動伝票を読めませんでした');
     }
     return new Map(res.data.trmovden.filter(e => e.jline != null).map(e => [Number(e.jline), e.denno]));
+  }
+
+  /**
+   * 保存済みの移動伝票が在庫に加えている移動数（画面の getZaikoNew と同じ数え方）。
+   * 在庫品（数量区分 0）は自身、セット品（1）は在庫品の構成品ごと。入庫倉庫へ movi、出庫倉庫へ movo
+   */
+  zaikoOf(m: Movsub): Zaiko[] {
+    const day = m.day ? String(m.day).slice(0, 10) : null;
+    const list: Zaiko[] = [];
+    if (!day) {
+      return list;
+    }
+    for (const e of m.trmovdens ?? []) {
+      const suu = Number(e.suu) || 0;
+      const parts = e.msgood?.gskbn == '0' ? [{ gcode: e.gcode, n: suu }]
+        : e.msgood?.gskbn == '1' ? (e.msgood.msgzais ?? []).filter(z => z.msgoods?.gskbn == '0').map(z => ({ gcode: z.zcode, n: suu * z.irisu }))
+          : [];
+      for (const p of parts) {
+        list.push({ scode: m.incode, gcode: p.gcode, day, movi: p.n, movo: 0 }, { scode: m.outcode, gcode: p.gcode, day, movi: 0, movo: p.n });
+      }
+    }
+    return list;
+  }
+
+  /**
+   * 削除。明細・伝票を消し、在庫の移動数（入庫倉庫の movi・出庫倉庫の movo）を戻し、操作ログに「移動削除」を書く。
+   * すべて 1 トランザクション（途中で失敗したら何も変わらない）。
+   * m は削除の直前に読み直した伝票（倉庫確認で数量が直っていても、今の数量で戻すため）。
+   * Hasura の権限（staff）: trmovsub の delete、tropelog の insert（id, keycode, subkeycd, extype, memo, created_by）が要る
+   */
+  delMovden(denno: number, m: Movsub): Promise<DelMovdenResult> {
+    const id = this.usrsrv.compid;
+    const back = this.zaikoOf(m).map(z => ({ ...z, movi: -z.movi, movo: -z.movo }));
+    const { zinit, zinc } = this.zaikoRows(back);
+    const memo = '移動削除 出庫=' + (m.outcode ?? '') + ' 入庫=' + (m.incode ?? '') + ' 移動日=' + String(m.day ?? '').slice(0, 10)
+      + ' 明細=' + (m.trmovdens ?? []).map(e => e.gcode + '×' + e.suu).join(',');
+    const DeleteTran = gql`
+      mutation del_movsub($id: smallint!, $dno: Int!, $zinit: [trzaiko_insert_input!]!, $zinc: [trzaiko_updates!]!, $log: tropelog_insert_input!) {
+        delete_trmovden(where: {id: {_eq: $id}, denno: {_eq: $dno}}) {
+          affected_rows
+        }
+        delete_trmovsub(where: {id: {_eq: $id}, denno: {_eq: $dno}}) {
+          affected_rows
+        }
+        insert_trzaiko(objects: $zinit, on_conflict: {constraint: trzaiko_pkey, update_columns: []}) {
+          affected_rows
+        }
+        update_trzaiko_many(updates: $zinc) {
+          affected_rows
+        }
+        insert_tropelog_one(object: $log) {
+          extype
+        }
+      }`;
+    return new Promise((resolve, reject) => {
+      this.apollo.mutate<DelMovdenResult>({
+        mutation: DeleteTran,
+        variables: {
+          id, dno: denno, zinit, zinc,
+          log: { id, keycode: String(denno), subkeycd: m.outcode ?? null, extype: EXTYPE_MOVE, memo: memo.slice(0, 2000), created_by: this.usrsrv.staff?.code ?? '' }
+        },
+      }).subscribe((res) => {
+        if (res.error || !res.data) {
+          return reject(res.error ?? new Error('削除の結果がありません'));
+        }
+        if (res.data.delete_trmovsub.affected_rows == 0) {
+          // 読み直しから削除までの間に、別の画面で削除された（在庫は二重に戻っているので、在庫の確認が要る）
+          return reject(new Error('移動伝票' + denno + 'は別の画面ですでに削除されていました。在庫の移動数を確認してください'));
+        }
+        return resolve(res.data as DelMovdenResult);
+      }, (error) => {
+        return reject(error);
+      });
+    });
   }
 
   /** 新規登録。伝票・明細・在庫の加算（zaiko）を 1 トランザクションで書く */
