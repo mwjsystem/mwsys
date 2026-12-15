@@ -8,8 +8,12 @@ import { JyuDefaultService, SKBN_URIAGE } from './../services/jyudefault.service
 import { JDST } from './../frmship/ship-forms';
 import { RakutenOrder, lineMoney, taxIn } from './rakuten-parse';
 
-/** 受注方法（9：WEB）・媒体（01）・媒体管理（02：楽天） */
-const RKT_JCODE = '9';
+/**
+ * 受注方法（8：楽天 Web）・媒体（01）・媒体管理（02：楽天）。
+ * 受注方法は以前 9（Mwj Web）だった。値はマーシャル（id 1）の分類マスタの値（東海堂 id 2 は別の値だが、
+ * 大分類・中分類・営業担当の固定値と同じく、楽天の取込は id 1 だけで使う）
+ */
+const RKT_JCODE = '8';
 const RKT_BCODE = '01';
 const RKT_BKCODE = '02';
 /** 伝票・顧客のフリーコード（通販Pro の 200001・203・3117 = 大分類・中分類・営業担当） */
