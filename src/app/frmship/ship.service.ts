@@ -47,6 +47,8 @@ export interface ShipFilter {
   to: string;
   /** 担当者（空は全担当者） */
   tcode: string | null;
+  /** 配送方法（配送方法マスタ mshokuri のコード。空は全配送方法） */
+  hcode?: string | null;
   /** 受注ステータス（空はすべて） */
   jdstatus: string[];
   /** 伝票番号（指定したときは、ほかの条件を使わない） */
@@ -154,6 +156,9 @@ export class ShipService {
       where.push({ sday: { _gte: f.from, _lte: f.to } });
       if (f.tcode) {
         where.push({ tcode: { _eq: f.tcode } });
+      }
+      if (f.hcode) {
+        where.push({ hcode: { _eq: f.hcode } });
       }
       if (f.jdstatus.length > 0) {
         where.push({ jdstatus: { _in: f.jdstatus } });

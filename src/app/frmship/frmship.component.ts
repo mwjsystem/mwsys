@@ -74,6 +74,8 @@ export class FrmshipComponent implements OnInit, AfterViewInit {
             from: new FormControl(today),
             to: new FormControl(this.usrsrv.getNextday(today)),
             tcode: new FormControl(this.usrsrv.staff?.code ?? null),
+            // 配送方法（空 = すべて）
+            hcode: new FormControl(null),
             // 'todo' = 出荷指示フォルダ未作成（受注登録）だけ、'' = すべて
             status: new FormControl('todo')
         });
@@ -123,6 +125,7 @@ export class FrmshipComponent implements OnInit, AfterViewInit {
                 this.rows = await this.shipsrv.list({
                     from: this.usrsrv.formatDate(v.from), to: this.usrsrv.formatDate(v.to ?? v.from),
                     tcode: v.tcode || null,
+                    hcode: v.hcode || null,
                     jdstatus: v.status == 'todo' ? [JDST.TOROKU, JDST.KEEP_FAX, JDST.KEEP_CHANGED, JDST.KEEP_OK, JDST.KEEP_SHORT] : []
                 });
             }
