@@ -91,7 +91,7 @@
 | 7 | 顧客マスタの洗い替え（2 回目。入れた受注伝票から補完） | `psql -X -v schema=test -v comp=1 -f 03_member.sql` | |
 | 8・9 | （5a に移した） | | |
 | 10 | 採番・受注明細の構成品・件数の確認 | `psql -X -v schema=test -v comp=1 -f 05_finish.sql` | |
-| 11 | 補足のデータ | `public_sql_20261029\20261101_msmember_webid_public.sql`（webid は 03 で戻すが、member.xlsx が新しければ流す。先頭の `SET search_path` を test に） | |
+| 11 | 顧客マスタの Web会員ID（webid）を入れる（**必ず流す**。下の「Web会員ID」） | Hasura の SQL 画面で `work\20261101_msmember_webid_test.sql`（test 用。public 用は `public_sql_20261029\20261101_msmember_webid_public.sql`） | |
 | 12 | test の画面で確認（下の「確認項目」） | | |
 | 13 | test の内容を public に写す | `psql -X -v comp=1 -f 06_copy_to_public.sql` | |
 | 14 | public の画面で数件確認（件数は 13 の結果で突き合わせ済み） | | |
@@ -117,7 +117,20 @@
 旧 member.sql は納品先（ncode）で最新の受注伝票を取っていたが、受注伝票画面は受注先の顧客マスタから初期値を出すので受注先に変えた。
 新システムにしか無かった顧客・住所は消える（03 の最後に一覧が出る）。必要なものは現行に登録してから次のリハーサルで入れる。
 
+## Web会員ID（手順 11）
+
+おちゃのこ受注取込は、道場会員の注文を顧客マスタの webid（会員ID）で顧客に結び付ける。webid が空だと、道場会員の注文はすべて
+「顧客マスタに Web会員ID が無い道場会員のため対象外にした注文」に出て取り込めない（2026-12-15、test で 84 件出た。test の webid が NULL だった）。
+
+- 03 は洗い替え前の新システムの webid を戻すだけなので、もともと空なら空のまま。**移行のたびに 11 を流す**
+- 中身は `C:\mwj\MWJAPAN\mwjapan - share\内勤\member.xlsx`の「変換」シート（会員ID → 通販Pro顧客コード）。何度流しても同じ結果。今ある webid は消さず、足りない ID だけ足す（1 人で複数の ID はカンマ区切り）
+- member.xlsx に会員が増えたら SQL の VALUES に足す（2026-12-15 に 24172 → 411218 を足して 543 件）
+- 06 で test の顧客マスタを public に写すので、リハーサル・本番とも test に流せばよい（public 用はそれ以外で public に直接入れるとき）
+- 確認: `SELECT count(*) FROM test.msmember WHERE id = 1 AND webid IS NOT NULL;` が 0 でないこと。おちゃのこ受注取込で CSV を読み、赤い一覧が数件だけになること（残るのは member.xlsx に無い会員）
+
 ## 確認項目（リハーサル後）
+
+- おちゃのこ受注取込: 「Web会員ID が無い道場会員」の件数が数件だけか（手順 11）
 
 - 05_finish.sql の件数（CSV の行数と合うか）、他の会社の行が変わっていないか
 - 03_member.sql の結果: 内勤担当・納品書タイプが空の顧客、消えた新システムだけの顧客・住所、Amazon の住所の備考（センターコード）
