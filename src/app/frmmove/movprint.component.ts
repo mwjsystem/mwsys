@@ -108,7 +108,7 @@ export class MovprintComponent {
         }
         const dir = await this.nassrv.folder(root, d.staffSei);
         await this.nassrv.write(dir, name, blob);
-        this.message = '倉庫宛FAXフォルダに保存しました（' + d.staffSei + '/' + name + '）';
+        this.message = '倉庫宛FAXフォルダに保存しました（' + d.staffSei + '/' + this.nassrv.safeName(name) + '）';
       } else if (win) {
         win.location.href = URL.createObjectURL(blob);
       } else {

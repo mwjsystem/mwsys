@@ -17,6 +17,64 @@ declare global {
   }
 }
 
+/**
+ * Shift_JIS（CP932）に無い文字のうち、よく使われるものの置き換え先。
+ * 繡（U+7E61）は「刺繍」の旧字体。〜 − ‖ ¢ £ ¬ — は Mac や Unicode の文書から入りやすい記号
+ */
+const SJIS_VARIANTS: Record<string, string> = {
+  '繡': '繍', '𠮷': '吉',
+  '〜': '～', '−': '－', '‖': '∥', '¢': '￠', '£': '￡', '¬': '￢', '—': '―'
+};
+
+/** Shift_JIS（CP932）で表せる文字の集合（初めて使うときに作る） */
+let sjisChars: Set<string> | undefined;
+
+/**
+ * Shift_JIS（CP932）で表せる文字の集合を作る。ブラウザの TextDecoder('shift_jis') は Windows の CP932 と同じ対応表
+ * （NEC・IBM 拡張文字を含む）なので、2 バイトの全コードを読んで集める。外字（F040〜F9FC）は除く
+ */
+function getSjisChars(): Set<string> {
+  if (sjisChars) {
+    return sjisChars;
+  }
+  const set = new Set<string>();
+  const dec = new TextDecoder('shift_jis', { fatal: true });
+  for (let b = 0x20; b < 0x7F; b++) {
+    set.add(String.fromCharCode(b));
+  }
+  for (let b = 0xA1; b <= 0xDF; b++) {
+    set.add(dec.decode(new Uint8Array([b])));
+  }
+  for (let l = 0x81; l <= 0xEF; l++) {
+    if (l >= 0xA0 && l <= 0xDF) {
+      continue;
+    }
+    for (let t = 0x40; t <= 0xFC; t++) {
+      try {
+        set.add(dec.decode(new Uint8Array([l, t])));
+      } catch {
+        // 割り当ての無いコード
+      }
+    }
+  }
+  for (let l = 0xFA; l <= 0xFC; l++) {   // IBM 拡張文字
+    for (let t = 0x40; t <= 0xFC; t++) {
+      try {
+        set.add(dec.decode(new Uint8Array([l, t])));
+      } catch {
+        // 割り当ての無いコード
+      }
+    }
+  }
+  return sjisChars = set;
+}
+
+/** Shift_JIS（CP932）で表せない文字を、SJIS_VARIANTS の字（無ければ「_」）に置き換える */
+export function toSjisName(s: string): string {
+  const set = getSjisChars();
+  return Array.from(s).map(c => set.has(c) ? c : SJIS_VARIANTS[c] ?? '_').join('');
+}
+
 const DB_NAME = 'mwsys-nas';
 const STORE = 'handles';
 
@@ -177,9 +235,16 @@ export class NasService {
     }
   }
 
-  /** ファイル名・フォルダ名に使えない文字を全角に置き換える */
+  /**
+   * ファイル名・フォルダ名に使えない文字を全角に置き換える。
+   * あわせて Shift_JIS（CP932）で表せない文字を直す（倉庫の FAX 代替マクロなど Excel VBA は、ファイル名を
+   * Shift_JIS で扱うため、たとえば「刺繡」の「繡」があると印刷後の名前の変更でエラーになる）:
+   *   ・よくある異体字・記号は Shift_JIS にある字に置き換える（繡 → 繍 など。SJIS_VARIANTS）
+   *   ・それ以外の表せない文字は「_」にする
+   * NEC・IBM 拡張文字（①・㈱・髙 など）は Shift_JIS（CP932）で表せるのでそのまま
+   */
   safeName(name: string): string {
-    return name.replace(/[\\/:*?"<>|]/g, c => String.fromCharCode(c.charCodeAt(0) + 0xFEE0)).trim();
+    return toSjisName(name.replace(/[\\/:*?"<>|]/g, c => String.fromCharCode(c.charCodeAt(0) + 0xFEE0))).trim();
   }
 
   /** フォルダの記憶（IndexedDB） */

@@ -128,7 +128,7 @@ export class KakoprintComponent {
           throw new Error('加工指示の内勤が未設定です');
         }
         await this.nassrv.write(await this.nassrv.folder(root, sei), name, blob);
-        this.message = '倉庫宛FAXフォルダに保存しました（' + sei + '/' + name + '）';
+        this.message = '倉庫宛FAXフォルダに保存しました（' + sei + '/' + this.nassrv.safeName(name) + '）';
       } else if (win) {
         win.location.href = URL.createObjectURL(blob);
       } else {

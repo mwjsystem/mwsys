@@ -114,7 +114,7 @@ export class TenprintComponent {
           throw new Error('展開伝票の担当者が未設定です');
         }
         await this.nassrv.write(await this.nassrv.folder(root, sei), name, blob);
-        this.message = '倉庫宛FAXフォルダに保存しました（' + sei + '/' + name + '）';
+        this.message = '倉庫宛FAXフォルダに保存しました（' + sei + '/' + this.nassrv.safeName(name) + '）';
       } else if (win) {
         win.location.href = URL.createObjectURL(blob);
       } else {
