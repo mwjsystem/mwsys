@@ -47,6 +47,7 @@ query get_ggroup($id: smallint!, $grpcd: String!) {
       weight
       lot
       vgcode
+      vgtext
       hgcode
       msgtankas(limit:1,order_by: {day: desc}) {
         day
@@ -117,6 +118,7 @@ mutation upd_ggroup($id: smallint!, $grpcd: String!,$_set: msggroup_set_input!,$
     koguchi,
     lot,
     vgcode,
+    vgtext,
     hgcode
     ]}) {
     affected_rows

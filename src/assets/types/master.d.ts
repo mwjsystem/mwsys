@@ -220,6 +220,8 @@ declare namespace mwI {
     koguchi: number;
     lot: number;
     vgcode: string;
+    /** 海外品番の商品名（仕入先の商品名） */
+    vgtext?: string | null;
     hgcode: string;
     msgzais: Gzai[];
   }

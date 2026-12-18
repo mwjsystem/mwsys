@@ -49,7 +49,7 @@ type GgroupInput = Pick<mwI.Ggroup, 'code' | 'kana' | 'name' | 'gkbn' | 'memo' |
   created_by?: string;
 };
 /** 保存時に msgoods へ渡す値 */
-type GoodsInput = Pick<mwI.Goods, 'gcode' | 'size' | 'color' | 'gskbn' | 'jan' | 'weight' | 'unit' | 'tkbn' | 'gtext' | 'max' | 'send' | 'ordering' | 'koguchi' | 'lot' | 'vgcode' | 'hgcode'> & {
+type GoodsInput = Pick<mwI.Goods, 'gcode' | 'size' | 'color' | 'gskbn' | 'jan' | 'weight' | 'unit' | 'tkbn' | 'gtext' | 'max' | 'send' | 'ordering' | 'koguchi' | 'lot' | 'vgcode' | 'vgtext' | 'hgcode'> & {
   id: number;
   code: string;
 };
@@ -423,6 +423,7 @@ export class MstgoodsComponent extends BeforeunloadBase implements OnInit, After
           koguchi: this.usrsrv.editFrmval(control, 'koguchi'),
           lot: this.usrsrv.editFrmval(control, 'lot'),
           vgcode: this.usrsrv.editFrmval(control, 'vgcode'),
+          vgtext: this.usrsrv.editFrmval(control, 'vgtext'),
           hgcode: this.usrsrv.editFrmval(control, 'hgcode')
         });
       });

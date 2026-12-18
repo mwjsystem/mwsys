@@ -29,7 +29,7 @@ export type TnkAction = { flg: boolean; row: number; flgCP?: boolean };
 interface GoodsCheckResult { msgoods: { msggroup: { code: string } }[] }
 
 /** 明細の 1 行のフォーム項目名 */
-type RowField = 'ins' | 'gcode' | 'gtext' | 'size' | 'color' | 'pable' | 'unit' | 'gskbn' | 'jan' | 'weight' | 'tkbn' | 'max' | 'send' | 'ordering' | 'koguchi' | 'lot' | 'vgcode' | 'hgcode';
+type RowField = 'ins' | 'gcode' | 'gtext' | 'size' | 'color' | 'pable' | 'unit' | 'gskbn' | 'jan' | 'weight' | 'tkbn' | 'max' | 'send' | 'ordering' | 'koguchi' | 'lot' | 'vgcode' | 'vgtext' | 'hgcode';
 
 @Component({
     selector: 'app-gdstbl',
@@ -58,7 +58,7 @@ export class GdstblComponent {
   }
   readonly action = output<TnkAction>();
   dataSource = new MatTableDataSource();
-  displayedColumns = ['action', 'gcode', 'gtext', 'size', 'color', 'unit', 'gskbn', 'jan', 'weight', 'tkbn', 'max', 'send', 'ordering', 'koguchi', 'lot', 'vgcode', 'hgcode'];
+  displayedColumns = ['action', 'gcode', 'gtext', 'size', 'color', 'unit', 'gskbn', 'jan', 'weight', 'tkbn', 'max', 'send', 'ordering', 'koguchi', 'lot', 'vgcode', 'vgtext', 'hgcode'];
   hidx = 6; //tabindex用ヘッダ項目数
   mcols = 11; //tabindex用明細列数 
   scode!: string;
@@ -209,6 +209,7 @@ export class GdstblComponent {
       koguchi: [goods?.koguchi],
       lot: [goods?.lot],
       vgcode: [goods?.vgcode],
+      vgtext: [goods?.vgtext],
       hgcode: [goods?.hgcode]
     });
   }
