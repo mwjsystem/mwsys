@@ -126,6 +126,9 @@
   </a></button>
 </div>
 </mat-toolbar>
+<!-- ツールバーのすぐ次の要素に「mat-toolbar + * { padding-top: 70px }」が効く。お知らせ（キープ表・移動伝票）を
+     この div に入れて、お知らせがツールバーの下に隠れないようにする（お知らせが無いときはフォームの上の余白になる） -->
+<div>
 @if (keepSuggest && mode == 3 && jmisrv.denno) {
   <div class="flex flex-row flex-wrap items-center" style="gap: 10px; margin: 6px 12px; padding: 8px 12px; background: #fff3e0; border-left: 4px solid #e65100;">
     <mat-icon style="color: #e65100;">inventory_2</mat-icon>
@@ -146,6 +149,7 @@
     <button mat-button type="button" (click)="moveSuggest = []">今は作らない</button>
   </div>
 }
+</div>
 <form [formGroup]="form" (keydown.enter)="usrsrv.canEnter($event)">
   <!-- <mat-card> -->
   <div class="flex justify-between items-center space-x-4 p-3">
