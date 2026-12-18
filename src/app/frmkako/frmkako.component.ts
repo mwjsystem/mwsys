@@ -17,7 +17,7 @@ import { GcdhelpComponent } from './../share/gcdhelp/gcdhelp.component';
 import { OpelogComponent, OpelogParam } from './../share/opelog/opelog.component';
 import { OnBeforeunload } from './../beforeunload.guard';
 import {
-  EXTYPE_KAKO, KAKO_KINDS, KAKO_STEPS, KakoDen, KakoOrder, KakoPattern, KakoPosi, KakoRow, KakoService, NAIYO_WORDS, POSI_WORDS, stepName
+  EXTYPE_KAKO, KAKO_KINDS, KAKO_STEPS, KakoDen, KakoOrder, KakoPattern, KakoPosi, KakoRow, KakoService, NAIYO_WORDS, POSI_WORDS, kakoDue, stepName
 } from './kako.service';
 import { KakoprintComponent } from './kakoprint.component';
 import { KakoFigure, kakoFigure, shrinkImage, spotOf } from './kakofig';
@@ -283,13 +283,16 @@ export class FrmkakoComponent implements AfterViewInit, OnBeforeunload {
 
   setReqday(v: string) {
     this.den.reqday = v;
-    this.den.planday = this.kakosrv.planDay(v);
+    // 加工先が受け取ったあとの予定納期は、加工先が入れた日なので変えない
+    if (this.den.status < 3) {
+      this.den.planday = this.kakosrv.planDay(v);
+    }
     this.touch();
   }
 
-  /** 予定納期（希望納期があればそちら） */
+  /** 予定納期（加工先が受け取るまでは、希望納期があればそちら。受け取ったあとは加工先が入れた日） */
   get dueDay(): string {
-    return this.den.wishday || this.den.planday;
+    return kakoDue(this.den);
   }
 
   async open(kno: number, mode: 2 | 3 = 3) {

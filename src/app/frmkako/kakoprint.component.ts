@@ -13,7 +13,7 @@ import { StoreService } from './../services/store.service';
 import { StaffService } from './../services/staff.service';
 import { VendsService } from './../mstvendor/vends.service';
 import { NAS_FAX } from './../share/nasfolder/nasfolder.component';
-import { KAKO_KINDS, KakoDen, kakoCheckUrl } from './kako.service';
+import { KAKO_KINDS, KakoDen, kakoCheckUrl, kakoDue } from './kako.service';
 import { KakoFigure, kakoFigure, spotOf } from './kakofig';
 
 export interface KakoprintData {
@@ -167,7 +167,7 @@ export class KakoprintComponent {
     const kind = KAKO_KINDS.find(k => k.value == d.kind)?.name ?? '加工';
     const staff = this.stfsrv.getName(d.tcode) || d.tcode;
     const rs = d.rscode ? (this.strsrv.scds.find(s => s.value == d.rscode)?.viewval ?? d.rscode) : '';
-    const due = d.wishday || d.planday;
+    const due = kakoDue(d);
     const th = (t: string): TableCell => ({ text: t, fontSize: 8, alignment: 'center', fillColor: '#dddddd' });
 
     // 商品
@@ -199,7 +199,7 @@ export class KakoprintComponent {
     }
     const info: TableCell[][] = [
       [th(d.tdenno ? '展開伝票' : '受注伝票'), { text: String(d.tdenno ?? d.jdenno ?? ''), fontSize: 11, bold: true }, th('依頼日'), { text: jpDay(d.reqday), fontSize: 10 }],
-      [th('お客様'), { text: (d.mcode ? d.mcode + ' ' : '') + d.mname, fontSize: 10 }, th(d.wishday ? '希望納期' : '予定納期'), { text: jpDay(due), fontSize: 13, bold: true, color: '#c62828' }],
+      [th('お客様'), { text: (d.mcode ? d.mcode + ' ' : '') + d.mname, fontSize: 10 }, th(d.wishday && d.status < 3 ? '希望納期' : '予定納期'), { text: jpDay(due), fontSize: 13, bold: true, color: '#c62828' }],
       [th('内勤'), { text: staff, fontSize: 10 }, th('納品場所'), { text: rs, fontSize: 12, bold: true }],
       [th('加工内容'), { text: d.naiyo, fontSize: 11, bold: true }, th('同梱'), { text: d.doukon ? '有' : '無', fontSize: 12, bold: true, alignment: 'center' }]
     ];

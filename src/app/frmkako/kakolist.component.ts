@@ -12,7 +12,7 @@ import { StaffService } from './../services/staff.service';
 import { StoreService } from './../services/store.service';
 import { VendsService } from './../mstvendor/vends.service';
 import { loadExcelJs, excelBuffer } from './../services/busy.service';
-import { KAKO_KINDS, KAKO_STEPS, KakoFilter, KakoRow, KakoService, stepName } from './kako.service';
+import { KAKO_KINDS, KAKO_STEPS, KakoFilter, KakoRow, KakoService, kakoDue, stepName } from './kako.service';
 import { KAKO_VENDOR_MARKS, loadMasters } from './frmkako.component';
 
 /**
@@ -71,7 +71,7 @@ export class KakolistComponent implements AfterViewInit {
   }
 
   due(r: KakoRow): string {
-    return r.wishday || r.planday;
+    return kakoDue(r);
   }
 
   /** 予定納期を過ぎて、まだ加工が済んでいない（加工済・発送の前） */

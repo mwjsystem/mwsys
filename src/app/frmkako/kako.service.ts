@@ -26,6 +26,14 @@ export const KAKO_KINDS = [{ value: '6', name: '刺繍' }, { value: '7', name: '
 export const KAKO_STEPS = ['依頼', '倉庫から発送', '加工先で受取', '加工済・発送', '倉庫で受取', '出荷済'];
 export const stepName = (s: number) => KAKO_STEPS[s - 1] ?? String(s);
 
+/**
+ * 予定納期。加工先が受け取る（状態 3）までは、希望納期があればそちら、なければ依頼日から KAKO_DAYS 営業日。
+ * 加工先が受け取ったあとは、加工先がスマホで入れた予定納期（planday）
+ */
+export function kakoDue(d: { status: number; wishday: string; planday: string }): string {
+  return d.status >= 3 ? (d.planday || d.wishday) : (d.wishday || d.planday);
+}
+
 /** 加工内容の決まり文句（押すと加工内容に足す） */
 export const NAIYO_WORDS = ['胸刺繍', '袖刺繍', '背中', '左袖', '右袖', '右足', '左足', 'ネーム', 'オリ付', 'ワッペン', 'モール', '帯表', '帯裏'];
 
@@ -282,10 +290,13 @@ export class KakoService {
 
   /**
    * 状態を変える。進めるときはその段階の日時・担当を入れ、戻すときは戻した段階より後の日時・担当を消す。
-   * by を省くとログインしている担当者
+   * by を省くとログインしている担当者。planday を渡すと、予定納期も一緒に変える（加工先が受け取るときに入れる）
    */
-  async setStatus(kno: number, to: number, from: number, by?: string): Promise<void> {
+  async setStatus(kno: number, to: number, from: number, by?: string, planday?: string): Promise<void> {
     const set: Record<string, unknown> = { status: to, updated_at: new Date(), updated_by: by ?? this.usrsrv.staff?.code ?? '' };
+    if (planday) {
+      set['planday'] = planday;
+    }
     if (to > from) {
       for (let s = Math.max(2, from + 1); s <= to; s++) {
         // 飛ばした段階は日時を入れない（進めた段階だけ）
@@ -305,6 +316,20 @@ export class KakoService {
         update_trkako_by_pk(pk_columns: {id: $id, kno: $kno}, _set: $set) { kno status }
       }`;
     const res = await firstValueFrom(this.apollo.mutate({ mutation: Upd, variables: { id: this.usrsrv.compid, kno, set } }));
+    if (res.error) {
+      throw res.error;
+    }
+  }
+
+  /** 予定納期だけを直す（加工先が受け取ったあと、できあがる日が変わったとき） */
+  async setPlanDay(kno: number, planday: string): Promise<void> {
+    const Upd = gql`
+      mutation kako_planday($id: smallint!, $kno: Int!, $set: trkako_set_input!) {
+        update_trkako_by_pk(pk_columns: {id: $id, kno: $kno}, _set: $set) { kno }
+      }`;
+    const res = await firstValueFrom(this.apollo.mutate({
+      mutation: Upd, variables: { id: this.usrsrv.compid, kno, set: { planday, updated_at: new Date(), updated_by: this.usrsrv.staff?.code ?? '' } }
+    }));
     if (res.error) {
       throw res.error;
     }

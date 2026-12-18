@@ -84,7 +84,7 @@
     </label>
     <label>依頼日 <input type="date" [ngModel]="den.reqday" (ngModelChange)="setReqday($event)" [disabled]="!editable"></label>
     <label>希望納期 <input type="date" [(ngModel)]="den.wishday" (ngModelChange)="touch()" [disabled]="!editable"></label>
-    <label>予定納期 <span><b>{{dueDay}}</b>@if (!den.wishday) {<span class="sub">（依頼日から 5 営業日）</span>}</span></label>
+    <label>予定納期 <span><b>{{dueDay}}</b>@if (den.status >= 3) {<span class="sub">（加工先が入れた日）</span>} @else if (!den.wishday) {<span class="sub">（依頼日から 5 営業日）</span>}</span></label>
     <label><input type="checkbox" [(ngModel)]="den.doukon" (ngModelChange)="touch()" [disabled]="!editable"> 同梱あり</label>
   </div>
 

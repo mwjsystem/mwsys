@@ -7,7 +7,7 @@ import { MatIcon } from '@angular/material/icon';
 import { StaffService } from './../services/staff.service';
 import { StoreService } from './../services/store.service';
 import { VendsService } from './../mstvendor/vends.service';
-import { KAKO_KINDS, KAKO_STEPS, KakoDen, KakoService, stepName } from './kako.service';
+import { KAKO_KINDS, KAKO_STEPS, KakoDen, KakoService, kakoDue, stepName } from './kako.service';
 import { KakoFigure, kakoFigure } from './kakofig';
 
 /**
@@ -29,7 +29,7 @@ import { KakoFigure, kakoFigure } from './kakofig';
         @if (den) {
           <div>{{kindName}}　加工先 <b>{{destName}}</b></div>
           <div>{{den.tdenno ? '展開 ' + den.tdenno : '受注 ' + den.jdenno}}　{{den.mname}}</div>
-          <div class="sub">内勤 {{stfsrv.getName(den.tcode) || den.tcode}}　依頼日 {{den.reqday}}　{{den.wishday ? '希望納期' : '予定納期'}} <b>{{den.wishday || den.planday}}</b>　同梱{{den.doukon ? '有' : '無'}}</div>
+          <div class="sub">内勤 {{stfsrv.getName(den.tcode) || den.tcode}}　依頼日 {{den.reqday}}　@if (den.wishday) {希望納期 {{den.wishday}}　}予定納期 <b>{{due}}</b>　同梱{{den.doukon ? '有' : '無'}}</div>
         }
       </div>
       @if (msg) {
@@ -60,6 +60,15 @@ import { KakoFigure, kakoFigure } from './kakofig';
           </div>
         }
         <div class="buttons">
+          <!-- 加工先が受け取るとき（と、加工が済むまで）は、できあがって送る日（予定納期）を入れる -->
+          @if (!den.del && (den.status == 2 || den.status == 3)) {
+            <label class="plan">予定納期（できあがって送る日）
+              <input type="date" [value]="planday" (change)="planday = $any($event.target).value">
+            </label>
+            @if (den.status == 3) {
+              <button mat-stroked-button type="button" (click)="savePlan()" [disabled]="busy || !planday || planday == den.planday">予定納期を直す</button>
+            }
+          }
           @if (!den.del && den.status < 6) {
             <button mat-flat-button color="accent" type="button" class="big" (click)="next()" [disabled]="busy">
               <mat-icon>task_alt</mat-icon>「{{stepName(den.status + 1)}}」にする
@@ -73,6 +82,10 @@ import { KakoFigure, kakoFigure } from './kakofig';
     </div>
   `,
   styleUrls: ['./../frmship/pick.component.scss'],
+  styles: [`
+    .plan { display: flex; flex-direction: column; gap: 4px; font-weight: bold; margin: 4px 0; }
+    .plan input { font-size: 20px; padding: 8px; }
+  `],
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [MatButton, MatIcon, DatePipe]
 })
@@ -95,6 +108,8 @@ export class KakocheckComponent implements AfterViewInit {
   msgType: 'ok' | 'ng' | 'info' = 'info';
   dbMismatch = '';
   busy = false;
+  /** 加工先が入れる予定納期（はじめは今の予定納期） */
+  planday = '';
 
   constructor() {
     this.title.setTitle('加工の状態(MWSystem)');
@@ -141,6 +156,10 @@ export class KakocheckComponent implements AfterViewInit {
     return d.dtype == 'V' ? (this.vensrv.getVcdtxt(d.dcode) || d.dcode) : (this.strsrv.scds.find(s => s.value == d.dcode)?.viewval ?? d.dcode);
   }
 
+  get due(): string {
+    return this.den ? kakoDue(this.den) : '';
+  }
+
   byName(by: string | null): string {
     return by == 'auto' ? '自動' : (this.stfsrv.getName(by ?? '') || by || '');
   }
@@ -155,6 +174,7 @@ export class KakocheckComponent implements AfterViewInit {
         this.show('加工指示 ' + this.kno + ' が見つかりません', 'ng');
       } else {
         this.den = d;
+        this.planday = kakoDue(d);
         this.fig = await kakoFigure(d.posis, d.lines.map(l => l.gcode));
         if (d.dtype == 'V' && this.vensrv.vends.length == 0) {
           await this.vensrv.getVendors();
@@ -174,7 +194,31 @@ export class KakocheckComponent implements AfterViewInit {
     if (!d || d.status >= 6) {
       return;
     }
-    await this.change(d.status + 1, d.status);
+    if (d.status == 2 && !this.planday) {
+      this.show('予定納期（できあがって送る日）を入れてください', 'ng');
+      this.cdRef.detectChanges();
+      return;
+    }
+    await this.change(d.status + 1, d.status, d.status == 2 ? this.planday : undefined);
+  }
+
+  /** 受け取ったあとで、予定納期だけを直す */
+  async savePlan() {
+    if (!this.den || !this.planday) {
+      return;
+    }
+    this.busy = true;
+    this.cdRef.detectChanges();
+    try {
+      await this.kakosrv.setPlanDay(this.kno, this.planday);
+      this.den = (await this.kakosrv.load(this.kno)) ?? this.den;
+      this.show('予定納期を ' + this.planday + ' にしました', 'ok');
+    } catch (e) {
+      this.show('予定納期を直せませんでした：' + (e as Error).message, 'ng');
+      console.log('error kakocheck plan', e);
+    }
+    this.busy = false;
+    this.cdRef.detectChanges();
   }
 
   async back() {
@@ -188,12 +232,13 @@ export class KakocheckComponent implements AfterViewInit {
     await this.change(d.status - 1, d.status);
   }
 
-  private async change(to: number, from: number) {
+  private async change(to: number, from: number, planday?: string) {
     this.busy = true;
     this.cdRef.detectChanges();
     try {
-      await this.kakosrv.setStatus(this.kno, to, from);
+      await this.kakosrv.setStatus(this.kno, to, from, undefined, planday);
       this.den = (await this.kakosrv.load(this.kno)) ?? this.den;
+      this.planday = this.due;
       this.show('「' + stepName(to) + '」にしました', 'ok');
     } catch (e) {
       this.show('状態を変えられませんでした：' + (e as Error).message, 'ng');
