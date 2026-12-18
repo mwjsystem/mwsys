@@ -36,6 +36,8 @@ export class FrmtaikaiComponent implements OnInit {
   scode = '';
   /** 売上の日付（受注日・売上日・出荷日・戻りの移動伝票の日付） */
   saleDay = '';
+  /** 戻りの移動伝票の日付（売上とは別の日にする） */
+  backDay = '';
   fileName = '';
   /** 大会リストのシート（年ごと） */
   private sheets: { name: string; rows: string[][] }[] = [];
@@ -57,6 +59,7 @@ export class FrmtaikaiComponent implements OnInit {
 
   async ngOnInit() {
     this.saleDay = this.usrsrv.formatDate(new Date());
+    this.backDay = this.saleDay;
     try {
       this.stores = await this.srv.stores();
     } catch (e) {
@@ -91,7 +94,11 @@ export class FrmtaikaiComponent implements OnInit {
   }
 
   get canSale(): boolean {
-    return !!this.t && !this.t.err && this.missing == 0 && !!this.scode && !!this.saleDay && !this.busy && (this.sum('sales') == 0 || !!this.mname);
+    return !!this.t && !this.t.err && this.missing == 0 && !!this.scode && !!this.saleDay && !this.busy && this.sum('sales') > 0 && !!this.mname;
+  }
+
+  get canBack(): boolean {
+    return !!this.t && !this.t.err && this.missing == 0 && !!this.scode && !!this.backDay && !this.busy && this.sum('stock') > 0;
   }
 
   async onFile(ev: Event) {
@@ -153,6 +160,7 @@ export class FrmtaikaiComponent implements OnInit {
       this.mname = r.mname;
       this.shipDenno = r.ship;
       this.saleDenno = r.sale;
+      this.backDenno = r.back;
     } catch (e) {
       this.error = '確認できませんでした：' + (e as Error).message;
     }
@@ -212,27 +220,51 @@ export class FrmtaikaiComponent implements OnInit {
     this.cdRef.detectChanges();
   }
 
+  /** 売上：受注伝票を登録（戻りの移動伝票は別のボタン） */
   async sale() {
     const t = this.t;
     if (!t || !this.canSale) {
       return;
     }
     const warn = this.saleDenno ? '\n\n※この大会の売上の受注伝票は登録済みです（伝票番号 ' + this.saleDenno + '）。' : '';
-    if (!confirm('接続先：' + this.envName + '\n\n' + this.saleDay + ' で次を登録します。\n' +
-      '・受注伝票（' + t.mcode + ' ' + this.mname + '、' + this.storeName() + ' から出荷済）：売上数 ' + this.sum('sales') + '、' + this.amount.toLocaleString() + ' 円（税込）\n' +
-      '・戻りの移動伝票（' + this.storeName() + ' → ' + HOME_SCODE + ' 朝来倉庫）：在庫数 ' + this.sum('stock') + warn + '\n\nよろしいですか？')) {
+    if (!confirm('接続先：' + this.envName + '\n\n' + this.saleDay + ' で売上の受注伝票を登録します。\n' +
+      '受注先 ' + t.mcode + ' ' + this.mname + '、' + this.storeName() + ' から出荷済：売上数 ' + this.sum('sales') + '、' + this.amount.toLocaleString() + ' 円（税込）' + warn + '\n\nよろしいですか？')) {
       return;
     }
     this.busy = true;
     this.error = '';
     try {
-      const r = await this.srv.sale(t, this.scode, this.saleDay);
+      const r = await this.srv.sale(t, this.scode, this.saleDay, 'sale');
       this.saleDenno = r.jdenno ?? this.saleDenno;
-      this.backDenno = r.mdenno;
-      this.message = [r.jdenno ? '受注伝票 ' + r.jdenno : '', r.mdenno ? '戻りの移動伝票 ' + r.mdenno : ''].filter(e => e).join('・') + ' を登録しました';
+      this.message = '売上の受注伝票 ' + r.jdenno + ' を登録しました';
     } catch (e) {
       this.error = '売上を登録できませんでした：' + (e as Error).message;
       console.log('error frmtaikai sale', e);
+    }
+    this.busy = false;
+    this.cdRef.detectChanges();
+  }
+
+  /** 大会戻り：戻りの移動伝票（大会倉庫 → 朝来倉庫。在庫数）を登録 */
+  async back() {
+    const t = this.t;
+    if (!t || !this.canBack) {
+      return;
+    }
+    const warn = this.backDenno ? '\n\n※この大会の戻りの移動伝票は登録済みです（伝票番号 ' + this.backDenno + '）。' : '';
+    if (!confirm('接続先：' + this.envName + '\n\n' + this.backDay + ' で戻りの移動伝票を登録します。\n' +
+      this.storeName() + ' → ' + HOME_SCODE + ' 朝来倉庫：在庫数 ' + this.sum('stock') + '（' + t.items.filter(i => i.stock > 0).length + ' 品番）' + warn + '\n\nよろしいですか？')) {
+      return;
+    }
+    this.busy = true;
+    this.error = '';
+    try {
+      const r = await this.srv.sale(t, this.scode, this.backDay, 'back');
+      this.backDenno = r.mdenno ?? this.backDenno;
+      this.message = '戻りの移動伝票 ' + r.mdenno + ' を登録しました';
+    } catch (e) {
+      this.error = '戻りの移動伝票を登録できませんでした：' + (e as Error).message;
+      console.log('error frmtaikai back', e);
     }
     this.busy = false;
     this.cdRef.detectChanges();

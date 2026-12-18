@@ -10,12 +10,11 @@ import { AMAZON_MCODE } from './../share/amazon';
 import { AmzOrder, lineMoney } from './amazon-parse';
 /** 倉庫（受注伝票・明細・在庫の scode） */
 const AMZ_SCODE = '01';
-/** 受注方法（10：代理店）・媒体 */
+/** 受注方法（10：代理店）。媒体・媒体管理は入れない（通販Pro と同じく空） */
 const AMZ_JCODE = '10';
 /** 配送方法（7：元シ佐）・納品書タイプ（10：amazon） */
 const AMZ_HCODE = '7';
 const AMZ_BUNTYPE = 10;
-const AMZ_BCODE = '01';
 /** 明細の税区分（0：外税） */
 const AMZ_MTAX = '0';
 const KEY_DENNO = 'jdenno';
@@ -177,7 +176,7 @@ export class AmazonService {
     const jyuden = {
       id, denno, day: today, hday: o.from, mcode: AMAZON_MCODE, scde: AMAZON_MCODE, ncode: AMAZON_MCODE, nadr: o.nadr, scode: mei[0]?.scode ?? AMZ_SCODE,
       tcode: nz(m.tcode), tcode1: nz(m.tcode1), daibunrui: nz(m.daibunrui), chubunrui: nz(m.chubunrui),
-      jcode: AMZ_JCODE, pcode: nz(m.pcode), bcode: AMZ_BCODE, bkcode: AMZ_BCODE, cusden: o.po,
+      jcode: AMZ_JCODE, pcode: nz(m.pcode), bcode: null, bkcode: null, cusden: o.po,
       skbn: SKBN_URIAGE, yday: this.defsrv.yday(), hcode: AMZ_HCODE, buntype,
       dmemo: nz(['Amazon PO ' + o.po, o.centerName, window].filter(e => e).join(' ')),
       gtotalzn: gtotal, soryozn: 0, tesuzn: 0, nebikizn: 0, taxtotal, total: gtotal + taxtotal, total8, total10, genka,

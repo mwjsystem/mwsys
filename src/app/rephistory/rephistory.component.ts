@@ -47,6 +47,8 @@ export class RephistoryComponent {
   private shown = { mcode: '', gcode: '', from: '', to: '' };
   private open = new Set<number>();
   limit = HIST_LIMIT;
+  /** 新しい順に並べる（初期値） */
+  desc = true;
 
   constructor() {
     this.title.setTitle('受注履歴(MWSystem)');
@@ -95,7 +97,8 @@ export class RephistoryComponent {
     this.cdRef.detectChanges();
     try {
       const res = await this.srv.search({ mcode, gcode, from, to });
-      this.orders = res.orders;
+      // 受付日の新しい順（desc）か古い順。検索結果は古い順で届く
+      this.orders = this.desc ? [...res.orders].reverse() : res.orders;
       this.over = res.over;
       this.shown = { mcode, gcode, from: this.ymd(from), to: this.ymd(to) };
       this.open.clear();
@@ -106,6 +109,14 @@ export class RephistoryComponent {
     }
     this.busy = false;
     this.cdRef.detectChanges();
+  }
+
+  /** 並び順を切り替える（新しい順 ⇔ 古い順） */
+  toggleOrder() {
+    this.desc = !this.desc;
+    if (this.orders) {
+      this.orders = [...this.orders].reverse();
+    }
   }
 
   isOpen(o: HistOrder): boolean {
@@ -158,6 +169,11 @@ export class RephistoryComponent {
   /** 受注伝票を別タブで開く */
   openDen(o: HistOrder) {
     this.usrsrv.openMst('frmsales', String(o.head.denno));
+  }
+
+  /** 入金伝票を別タブで開く */
+  openNyukin(denno: number) {
+    this.usrsrv.openMst('frmnyukin', String(denno));
   }
 
   /** この伝票を元に新しい受注伝票を作る（受注伝票の参照登録を別のタブで開く） */

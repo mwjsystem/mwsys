@@ -15,7 +15,7 @@
     <h2 class="jdh-group-title">締日</h2>
     <div class="jdh-fields">
       <mat-form-field appearance="outline" subscriptSizing="dynamic" class="mwj-field w-40">
-        <mat-label>締日</mat-label>
+        <mat-label>締日（この日以降）</mat-label>
         <input matInput [(ngModel)]="fday" [matDatepicker]="picker1" [ngModelOptions]="{standalone: true}">
         <mat-datepicker-toggle matIconSuffix [for]="picker1"></mat-datepicker-toggle>
         <mat-datepicker #picker1></mat-datepicker>

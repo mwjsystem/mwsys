@@ -9,7 +9,8 @@
     <mat-icon>dashboard</mat-icon>
   </a>
   <a mat-button routerLink="/frmsales">受注伝票</a>
-  <a mat-button routerLink="/rephistory">受注履歴</a>
+  <!-- 受注履歴は別のタブで開く（伝票入力の途中で開いても、入力中の画面が残るように） -->
+  <a mat-button href="/rephistory" target="_blank" rel="noopener">受注履歴</a>
   <button mat-button [matMenuTriggerFor]="tori">受注取込</button>
   <mat-menu #tori="matMenu">
     <a mat-menu-item routerLink="/frmocnk">おちゃのこ</a>

@@ -33,8 +33,8 @@
   <p class="msg">{{message}}</p>
 }
 <p class="note">
-  大会リストの Excel を読み込み、出荷時は移動伝票（{{home}} 朝来倉庫 → 大会倉庫。準備数）を、売上時は受注伝票（大会倉庫から出荷済。売上数 = 準備数 − 在庫数、販売価格・内税）と
-  戻りの移動伝票（大会倉庫 → {{home}} 朝来倉庫。在庫数）を登録します。準備数が空白または 0 の品番は対象外です。
+  大会リストの Excel を読み込み、出荷時は移動伝票（{{home}} 朝来倉庫 → 大会倉庫。準備数）を、大会戻りは戻りの移動伝票（大会倉庫 → {{home}} 朝来倉庫。在庫数）を、
+  売上計上は受注伝票（大会倉庫から出荷済。売上数 = 準備数 − 在庫数、販売価格・内税）を、それぞれ別のボタンで登録します。準備数が空白または 0 の品番は対象外です。
   受注伝票は受注方法 電話・入金方法 現金受取・配送方法 元シ佐、伝票備考は大会名、納品先は別納品の枝番（無ければ送先の住所）です。
 </p>
 @if (t) {
@@ -69,17 +69,28 @@
     @if (shipDenno) {
       <span>出荷の移動伝票 <a class="denlink" [href]="'/frmmove/3/' + shipDenno" target="_blank" rel="noopener">{{shipDenno}}</a></span>
     }
-    <label style="font-size: 13px; margin-left: 24px;">売上の日付
+  </div>
+  <!-- 大会戻りと売上計上は別々の時期にするので、ボタンを分ける -->
+  <div class="bar">
+    <label style="font-size: 13px;">戻りの日付
+      <input type="date" [(ngModel)]="backDay" [disabled]="busy">
+    </label>
+    <button mat-flat-button color="primary" type="button" (click)="back()" [disabled]="!canBack">
+      <mat-icon>keyboard_return</mat-icon>大会戻り：移動伝票を登録（{{scode || '5xx'}} → {{home}}）
+    </button>
+    @if (backDenno) {
+      <span>戻りの移動伝票 <a class="denlink" [href]="'/frmmove/3/' + backDenno" target="_blank" rel="noopener">{{backDenno}}</a></span>
+    }
+  </div>
+  <div class="bar">
+    <label style="font-size: 13px;">売上の日付
       <input type="date" [(ngModel)]="saleDay" [disabled]="busy">
     </label>
     <button mat-flat-button color="accent" type="button" (click)="sale()" [disabled]="!canSale">
-      <mat-icon>point_of_sale</mat-icon>売上：受注伝票と戻りの移動伝票を登録
+      <mat-icon>point_of_sale</mat-icon>売上計上：受注伝票を登録
     </button>
     @if (saleDenno) {
       <span>受注伝票 <app-denlink [denno]="saleDenno" /></span>
-    }
-    @if (backDenno) {
-      <span>戻りの移動伝票 <a class="denlink" [href]="'/frmmove/3/' + backDenno" target="_blank" rel="noopener">{{backDenno}}</a></span>
     }
   </div>
   <div class="scroll">

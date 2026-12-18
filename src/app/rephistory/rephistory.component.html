@@ -34,6 +34,9 @@
   <button mat-flat-button color="primary" type="button" (click)="search()" [disabled]="busy">
     <mat-icon>search</mat-icon>検索
   </button>
+  <button mat-button type="button" (click)="toggleOrder()" [disabled]="busy" title="受付日の並び順を切り替えます">
+    <mat-icon>swap_vert</mat-icon>{{desc ? '新しい順' : '古い順'}}
+  </button>
   <button mat-button type="button" (click)="expand(true)" [disabled]="!orders?.length">すべて開く</button>
   <button mat-button type="button" (click)="expand(false)" [disabled]="!orders?.length">すべて閉じる</button>
   <button mat-button type="button" (click)="excel()" [disabled]="busy || !orders?.length">
@@ -65,7 +68,7 @@
           @if (byGoods) {
             <th>該当数量</th>
           }
-          <th>受注方法</th><th>入金予定</th><th>受注先発注番号</th><th>送り状</th><th>送り状番号</th><th>個口</th>
+          <th>入金伝票</th><th>受注方法</th><th>入金予定</th><th>受注先発注番号</th><th>送り状</th><th>送り状番号</th><th>個口</th>
           <th>配送希望</th><th>希望時間</th><th>内勤担当</th><th>営業担当</th><th>大分類名</th><th>中分類名</th><th>小分類名</th>
           <th>伝票備考</th><th>納品書備考</th><th>送り状備考</th>
         </tr>
@@ -84,6 +87,11 @@
             @if (byGoods) {
               <td class="num">{{o.hitSuu | number:'1.0-2'}}</td>
             }
+            <td>
+              @for (n of o.nyukin; track n) {
+                <a href="javascript:void(0)" (click)="openNyukin(n)">{{n}}</a>&nbsp;
+              }
+            </td>
             <td>{{o.head.jname}}</td><td>{{o.head.pname}}</td><td>{{o.head.cusden}}</td><td>{{o.head.hname}}</td>
             <td>
               @if (o.head.okurino && o.head.url) {
@@ -99,8 +107,14 @@
           @if (isOpen(o)) {
             <tr class="det">
               <td class="name"></td>
-              <td [attr.colspan]="byGoods ? 23 : 22">
+              <td [attr.colspan]="byGoods ? 24 : 23">
                 <table class="mei">
+                  <!-- 列の幅を固定して、どの伝票の明細も同じ幅にそろえる（はみ出す字は … にして、マウスを乗せると全部出る） -->
+                  <colgroup>
+                    <col style="width: 3em"><col style="width: 11em"><col style="width: 24em"><col style="width: 5em"><col style="width: 3em">
+                    <col style="width: 6em"><col style="width: 3em"><col style="width: 4em"><col style="width: 6em"><col style="width: 4em">
+                    <col style="width: 7em"><col style="width: 16em">
+                  </colgroup>
                   <thead>
                     <tr>
                       <th>行</th><th>商品コード</th><th>商品名称</th><th>数量</th><th>単位</th><th>金額</th><th>税</th>
@@ -110,11 +124,11 @@
                   <tbody>
                     @for (l of o.lines; track l.line) {
                       <tr [class.hit]="l.hit">
-                        <td class="num">{{l.line}}</td><td>{{l.gcode}}</td><td>{{l.gtext}}</td>
+                        <td class="num">{{l.line}}</td><td [title]="l.gcode">{{l.gcode}}</td><td [title]="l.gtext ?? ''">{{l.gtext}}</td>
                         <td class="num">{{l.suu | number:'1.0-2'}}</td><td>{{l.unit}}</td>
                         <td class="num">{{l.money | number:'1.0-0'}}</td><td>{{l.mtax}}</td>
                         <td class="num">{{l.kkr | number:'1.2-2'}}</td><td class="num">{{l.tanka | number:'1.0-2'}}</td>
-                        <td>{{l.taxrate}}</td><td>{{l.soko}}</td><td>{{l.mmemo}}</td>
+                        <td>{{l.taxrate}}</td><td [title]="l.soko ?? ''">{{l.soko}}</td><td [title]="l.mmemo ?? ''">{{l.mmemo}}</td>
                       </tr>
                     }
                   </tbody>
@@ -123,7 +137,7 @@
             </tr>
           }
         } @empty {
-          <tr><td class="name" [attr.colspan]="byGoods ? 24 : 23">該当する受注はありません</td></tr>
+          <tr><td class="name" [attr.colspan]="byGoods ? 25 : 24">該当する受注はありません</td></tr>
         }
       </tbody>
     </table>

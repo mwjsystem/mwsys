@@ -22,6 +22,8 @@ export interface HistOrder {
   total: number;
   /** 指定した商品の数量の合計 */
   hitSuu: number;
+  /** この受注伝票の入金伝票（都度。取消を除く）の番号 */
+  nyukin: number[];
 }
 /** 検索条件 */
 export interface HistCond { mcode: string; gcode: string; from: Date; to: Date }
@@ -61,7 +63,7 @@ export class RephistoryService {
     for (const r of res.data.fjyuhist as HistRow[]) {
       let o = map.get(r.denno);
       if (!o) {
-        o = { head: r, lines: [], total: 0, hitSuu: 0 };
+        o = { head: r, lines: [], total: 0, hitSuu: 0, nyukin: [] };
         map.set(r.denno, o);
       }
       o.lines.push(r);
@@ -70,8 +72,31 @@ export class RephistoryService {
         o.hitSuu += Number(r.suu ?? 0);
       }
     }
-    const orders = [...map.values()];
-    const over = orders.length > HIST_LIMIT;
-    return { orders: over ? orders.slice(orders.length - HIST_LIMIT) : orders, over };
+    const all = [...map.values()];
+    const over = all.length > HIST_LIMIT;
+    const orders = over ? all.slice(all.length - HIST_LIMIT) : all;
+    await this.setNyukin(orders);
+    return { orders, over };
+  }
+
+  /** 入金伝票（都度。受注伝票番号 jdenno で結び付く。取消を除く）の番号を伝票ごとに入れる */
+  private async setNyukin(orders: HistOrder[]): Promise<void> {
+    const byDen = new Map(orders.map(o => [o.head.denno, o]));
+    const dennos = [...byDen.keys()];
+    const Get = gql`
+      query get_jyuhist_nyukin($id: smallint!, $dennos: [Int!]!) {
+        trnyusub(where: {id: {_eq: $id}, jdenno: {_in: $dennos}, _or: [{del: {_is_null: true}}, {del: {_eq: false}}]}, order_by: {denno: asc}) {
+          denno jdenno
+        }
+      }`;
+    for (let i = 0; i < dennos.length; i += 1000) {
+      const res = await firstValueFrom(this.apollo.query<{ trnyusub: { denno: number; jdenno: number }[] }>({
+        query: Get, fetchPolicy: 'network-only', variables: { id: this.usrsrv.compid, dennos: dennos.slice(i, i + 1000) }
+      }));
+      if (res.error || !res.data) {
+        throw new Error(res.error?.message ?? '入金伝票を取得できませんでした');
+      }
+      res.data.trnyusub.forEach(n => byDen.get(n.jdenno)?.nyukin.push(n.denno));
+    }
   }
 }

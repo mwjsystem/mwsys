@@ -1,6 +1,7 @@
 <mat-toolbar [color]="usrsrv.getColor(mode)" class="toolbar mat-elevation-z8">
   <div class="icon-area" class="flex flex-nowrap">
-    @if (mode==3) {
+    <!-- 取消（mode 4）の伝票を開いているときも新規を出す -->
+    @if (mode==3 || mode==4) {
       <button mat-flat-button (click)="modeToCre()" [color]="usrsrv.getColor(mode)">
         <mat-icon>add_box</mat-icon>新規
       </button>

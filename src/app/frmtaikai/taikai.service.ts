@@ -128,18 +128,19 @@ export class TaikaiService {
   }
 
   /** 商品・受注先・登録済みを DB で確認する。受注先の名前を返す */
-  async resolve(t: Taikai): Promise<{ mname: string; ship: number | null; sale: number | null }> {
+  async resolve(t: Taikai): Promise<{ mname: string; ship: number | null; sale: number | null; back: number | null }> {
     const Get = gql`
-      query get_taikai_check($id: smallint!, $gcodes: [String!]!, $mcode: String!, $mship: String!, $msale: String!) {
+      query get_taikai_check($id: smallint!, $gcodes: [String!]!, $mcode: String!, $mship: String!, $msale: String!, $mback: String!) {
         msgoods(where: {id: {_eq: $id}, gcode: {_in: $gcodes}}) { gcode gtext }
         msmember_by_pk(id: $id, mcode: $mcode) { sei del }
         ship: trmovsub(where: {id: {_eq: $id}, dmemo: {_eq: $mship}}, order_by: {denno: desc}, limit: 1) { denno }
+        back: trmovsub(where: {id: {_eq: $id}, dmemo: {_eq: $mback}}, order_by: {denno: desc}, limit: 1) { denno }
         sale: trjyuden(where: {id: {_eq: $id}, mcode: {_eq: $mcode}, dmemo: {_eq: $msale}, _or: [{del: {_is_null: true}}, {del: {_eq: false}}]}, limit: 1) { denno }
       }`;
     const q = await this.query<{ msgoods: { gcode: string; gtext: string | null }[]; msmember_by_pk: { sei: string | null; del: boolean | null } | null;
-      ship: { denno: number }[]; sale: { denno: number }[] }>(Get, {
+      ship: { denno: number }[]; sale: { denno: number }[]; back: { denno: number }[] }>(Get, {
       id: this.usrsrv.compid, gcodes: [...new Set(t.items.map(i => i.gcode))], mcode: t.mcode || '-',
-      mship: this.memo(t, '出荷'), msale: this.memo(t, '売上')
+      mship: this.memo(t, '出荷'), msale: this.memo(t, '売上'), mback: this.memo(t, '戻り')
     });
     const goods = new Map(q.msgoods.map(g => [g.gcode, g]));
     t.items.forEach(i => {
@@ -148,7 +149,7 @@ export class TaikaiService {
       i.gtext = g?.gtext ?? '';
     });
     const m = q.msmember_by_pk;
-    return { mname: m && !m.del ? (m.sei ?? '') : '', ship: q.ship[0]?.denno ?? null, sale: q.sale[0]?.denno ?? null };
+    return { mname: m && !m.del ? (m.sei ?? '') : '', ship: q.ship[0]?.denno ?? null, sale: q.sale[0]?.denno ?? null, back: q.back[0]?.denno ?? null };
   }
 
   /** 移動伝票（ヘッダ・明細）の登録データ */
@@ -196,17 +197,21 @@ export class TaikaiService {
   }
 
   /**
-   * 売上：受注伝票（大会倉庫から出荷済。売上数・販売価格・内税）と戻りの移動伝票（大会倉庫 → 01。在庫数）。
-   * day は受注日・売上日・出荷日・戻りの日付。伝票番号（受注・移動。戻りが無ければ null）を返す
+   * kind = 'sale'：売上の受注伝票（大会倉庫から出荷済。売上数・販売価格・内税）。day は受注日・売上日・出荷日。
+   * kind = 'back'：戻りの移動伝票（大会倉庫 → 01。在庫数）。day は移動日。
+   * 大会戻りと売上計上は別々の時期にするので、別々に登録する。伝票番号（受注・移動。登録しなかった方は null）を返す
    */
-  async sale(t: Taikai, scode: string, day: string): Promise<{ jdenno: number | null; mdenno: number | null }> {
+  async sale(t: Taikai, scode: string, day: string, kind: 'sale' | 'back'): Promise<{ jdenno: number | null; mdenno: number | null }> {
     const id = this.usrsrv.compid;
     const by = this.usrsrv.staff.code;
     const now = new Date();
-    const sold = t.items.filter(i => i.sales > 0);
-    const back = t.items.filter(i => i.stock > 0);
-    if (sold.length == 0 && back.length == 0) {
-      throw new Error('売上数・在庫数がありません');
+    const sold = kind == 'sale' ? t.items.filter(i => i.sales > 0) : [];
+    const back = kind == 'back' ? t.items.filter(i => i.stock > 0) : [];
+    if (kind == 'sale' && sold.length == 0) {
+      throw new Error('売上数がありません');
+    }
+    if (kind == 'back' && back.length == 0) {
+      throw new Error('在庫数（戻り）がありません');
     }
 
     // 受注先と納品先（別納品の枝番が無ければ、送先の住所を探し、無ければ追加）

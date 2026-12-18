@@ -31,6 +31,9 @@ table.rep {
   tr.det > td { background: #f5f7fb; }
   table.mei {
     border-collapse: collapse;
+    table-layout: fixed;
+    width: 92em;
+    td { overflow: hidden; text-overflow: ellipsis; }
     th { background: #eeeeee; text-align: center; }
     tr.hit td { background: #fff3c4; }
   }

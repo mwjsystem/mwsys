@@ -114,7 +114,8 @@ export class SeikyuhelpComponent implements OnInit, OnDestroy {
       varWh.where._and.push({ "mcode": { "_eq": this.fmcd } });
     }
     if (this.fday) {
-      varWh.where._and.push({ "sday": { "_gt": this.usrsrv.formatDate(this.fday) } });
+      // 入れた締日の伝票も出す（以前は「より後」で、11/20 を入れると 11/20 締めが出なかった）
+      varWh.where._and.push({ "sday": { "_gte": this.usrsrv.formatDate(this.fday) } });
     }
 
     const GetTran = gql`

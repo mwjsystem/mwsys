@@ -54,10 +54,18 @@ export interface RakutenOrder {
   denno: number | null;
 }
 
-/** 支払方法 → 入金予定コード（通販Pro の変換表。セブンイレブン（前払）は銀行振込と同じ 5） */
+/** 支払方法 → 入金予定コード（通販Pro の変換表。コンビニ（前払）は銀行振込と同じ 5、後払い決済は 16） */
 export const RAKUTEN_PAY: Record<string, string> = {
-  'クレジットカード': '7', '楽天バンク決済': '5', '銀行振込': '5', '代金引換': '9', '郵便振替': '4', 'セブンイレブン（前払）': '5'
+  'クレジットカード': '7', '楽天バンク決済': '5', '銀行振込': '5', '代金引換': '9', '郵便振替': '4', 'セブンイレブン（前払）': '5',
+  'ファミリーマート、ローソン等（前払）': '5', '後払い決済': '16'
 };
+/** 支払方法名の比較用（空白を除き、全角・半角の括弧・読点・カンマの違いを無視する） */
+const payKey = (s: string) => (s ?? '').normalize('NFKC').replace(/\s/g, '').replace(/[、,]/g, ',');
+const PAY_BY_KEY = new Map(Object.entries(RAKUTEN_PAY).map(([k, v]) => [payKey(k), v]));
+/** 支払方法 → 入金予定コード（無ければ空） */
+export function rakutenPay(pay: string): string {
+  return PAY_BY_KEY.get(payKey(pay)) ?? '';
+}
 
 /** 置き配場所の変換（通販Pro の変換表。無いものはそのまま） */
 const OKIHAI: Record<string, string> = {
@@ -127,7 +135,7 @@ export function parseRakuten(rows: string[][], conv: RakutenConv, scode: string)
       const ok = v('okihai');
       const o: RakutenOrder = {
         cusden, day: m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : null, time: v('time'), pay,
-        pcode: RAKUTEN_PAY[pay] ?? '', daibiki: pay.includes('代金引換'),
+        pcode: rakutenPay(pay), daibiki: pay.includes('代金引換'),
         sei: conv.wide(join('　', v('sei'), v('mei'))), kana: conv.kana(join(' ', v('seik'), v('meik'))),
         zip: zip(v('zip1'), v('zip2')), pref: conv.wide(v('pref')), city: conv.wide(v('city')), addr: conv.wide(v('addr')),
         tel: tel(v('tel1'), v('tel2'), v('tel3')),

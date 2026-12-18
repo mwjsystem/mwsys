@@ -622,7 +622,9 @@ export class ShipService {
           try {
             const hdir = await this.nassrv.folder(hikaeDir, d.sday.replace(/-/g, '') + '出荷日');
             const hname = d.denno + this.nassrv.safeName(condense(d.orderer.name));
-            await this.nassrv.write(hdir, hname + '.pdf', nohin1);
+            // Amazon の控えは、Amazon の書式ではなくマーシャルの書式（納品書タイプ 1 納品書のみ）で保存する（現行と同じ）
+            const own = amazon ? findForm(forms, 1) : undefined;
+            await this.nassrv.write(hdir, hname + '.pdf', own ? await this.spdfsrv.nohin(d, own) : nohin1);
             if (nohin2) {
               await this.nassrv.write(hdir, hname + '_2.pdf', nohin2);
             }

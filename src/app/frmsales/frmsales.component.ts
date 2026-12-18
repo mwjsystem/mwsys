@@ -1129,6 +1129,20 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
   }
 
   async save(): Promise<boolean> {
+    // 配送希望日が出荷日（無ければ出荷予定日）より前なら、間に合わないので保存しない
+    const dayOf = (f: JyudenField): string => {
+      const v = this.ctl[f].value;
+      const s = v ? this.usrsrv.formatDate(v) : '';
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : '';
+    };
+    const hday = dayOf('hday');
+    const sday = dayOf('sday');
+    const ship = sday || dayOf('yday');
+    if (hday && ship && hday < ship) {
+      this.usrsrv.toastErr('配送希望日に間に合いません',
+        '配送希望日（' + hday + '）が' + (sday ? '出荷日' : '出荷予定日') + '（' + ship + '）より前です');
+      return false;
+    }
     if (dropEmptyMei(this.form.get('mtbl') as FormArray)) {
       this.jmeitbl().refresh();
     }
