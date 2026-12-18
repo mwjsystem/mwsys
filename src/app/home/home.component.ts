@@ -14,6 +14,8 @@ import { StaffService } from './../services/staff.service';
 import { VendsService } from './../mstvendor/vends.service';
 import { MisyuRow, MisyuService } from './../frmnyukin/misyu.service';
 import { NyuMember, NyukinService } from './../frmnyukin/nyukin.service';
+import { BunruiService } from './../services/bunrui.service';
+import { ShipAlertService, ShipTodo, ALERT_FROM } from './../frmship/shipalert.service';
 
 /** 入荷予定が決まった発注明細 */
 interface YoteiRow { denno: number; line: number; gcode: string; gtext: string | null; yday: string; ydaykbn: string | null; hatzn: number; jdenno: number | null; vcode: string; tcode: string | null }
@@ -44,8 +46,16 @@ export class HomeComponent implements OnInit {
   private apollo = inject(Apollo);
   private title = inject(Title);
   private cdRef = inject(ChangeDetectorRef);
+  private bunsrv = inject(BunruiService);
+  alertsrv = inject(ShipAlertService);
 
   readonly today = ymd(new Date());
+  readonly ALERT_FROM = ALERT_FROM;
+
+  // 出荷指示フォルダ未作成（自分の担当・今日出荷）
+  shipTodo: ShipTodo[] = [];
+  shipBusy = true;
+  shipError = '';
 
   // 未入金
   misyu: MisyuRow[] = [];
@@ -77,9 +87,34 @@ export class HomeComponent implements OnInit {
       this.stfsrv.getStaff().then(() => this.cdRef.detectChanges());
     }
     this.vensrv.getVendors().then(() => this.cdRef.detectChanges());
+    this.bunsrv.qryBunrui().then(() => this.cdRef.detectChanges());
+    this.loadShip();
     this.loadMisyu();
     this.loadYotei();
     this.loadNyuka();
+  }
+
+  /** 出荷指示フォルダ未作成（自分の担当・今日出荷） */
+  async loadShip() {
+    try {
+      this.shipTodo = await this.alertsrv.listMine();
+    } catch (e) {
+      this.shipError = '読めませんでした（' + (e as Error).message + '）';
+      console.log('error home ship', e);
+    }
+    this.shipBusy = false;
+    this.cdRef.detectChanges();
+  }
+
+  /** 受注ステータスの名前（分類マスタ） */
+  statusName(value: string | null): string {
+    return this.bunsrv.kbn['jdstatus']?.find(e => e.value == value)?.viewval ?? value ?? '';
+  }
+
+  /** デスクトップ通知の許可を求める */
+  async allowNotify() {
+    await this.alertsrv.requestPermission();
+    this.cdRef.detectChanges();
   }
 
   vname(v: string): string {

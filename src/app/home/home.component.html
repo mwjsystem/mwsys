@@ -6,6 +6,51 @@
     </mat-card-content>
   </mat-card>
 
+  <mat-card class="card">
+    <mat-card-title>
+      <mat-icon>local_shipping</mat-icon>出荷指示フォルダ未作成（自分の担当・今日出荷）
+      <a mat-stroked-button routerLink="/frmship" class="more">受注一覧・出荷指示を開く</a>
+    </mat-card-title>
+    <mat-card-content>
+      @if (shipBusy) {<div class="sub">読み込んでいます…</div>}
+      @else if (shipError) {<div class="err">{{shipError}}</div>}
+      @else if (shipTodo.length == 0) {<div class="sub">ありません。</div>}
+      @else {
+        <div class="counts">
+          <a routerLink="/frmship" class="cnt over">未作成 <b>{{shipTodo.length}}</b> 件</a>
+        </div>
+        <table class="tbl">
+          <tr><th>伝票</th><th>受注先</th><th>状態</th></tr>
+          @for (r of shipTodo; track r.denno) {
+            <tr>
+              <td>{{r.denno}}</td>
+              <td>{{r.mname || r.mcode}}</td>
+              <td>{{statusName(r.jdstatus)}}</td>
+            </tr>
+          }
+        </table>
+      }
+      @if (alertsrv.enabled) {
+        @switch (alertsrv.permission) {
+          @case ('default') {
+            <div class="sub notify">
+              {{ALERT_FROM}} 以降に未作成があると、デスクトップに通知します。
+              <button mat-stroked-button type="button" (click)="allowNotify()"><mat-icon>notifications</mat-icon>通知を受け取る</button>
+            </div>
+          }
+          @case ('denied') {
+            <div class="sub notify">デスクトップ通知がブロックされています（アドレスバーの左の鍵のアイコンから「通知」を許可してください）。</div>
+          }
+          @case ('granted') {
+            <div class="sub notify">{{ALERT_FROM}} 以降、新システムを開いているあいだは 10 分おきに確かめ、未作成があればデスクトップに通知します。</div>
+          }
+        }
+      } @else {
+        <div class="sub notify">デスクトップ通知は本番稼働の後に始めます。</div>
+      }
+    </mat-card-content>
+  </mat-card>
+
   <mat-card class="card misyu">
     <mat-card-title>
       <mat-icon>request_quote</mat-icon>未入金のフォロー（自分の担当）

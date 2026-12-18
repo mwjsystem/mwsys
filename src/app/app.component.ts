@@ -4,6 +4,7 @@ import { MatProgressBar } from '@angular/material/progress-bar';
 import { NavbarComponent } from './navbar/navbar.component';
 import { MobilenavComponent } from './navbar/mobilenav.component';
 import { BusyService } from './services/busy.service';
+import { ShipAlertService } from './frmship/shipalert.service';
 
 /** 画面の部品が読めずに読み直した URL（同じ URL で何度も読み直さないため） */
 const RELOAD_KEY = 'MWSYS_RELOAD_URL';
@@ -54,6 +55,8 @@ export class AppComponent {
     } catch {
       // 使えなければ覚えていない
     }
+    // 出荷指示フォルダの作成漏れのデスクトップ通知（ログインしてから、決まった時間帯に 10 分おきに確かめる）
+    inject(ShipAlertService).start();
     // メニューで画面を選んだあと、画面の部品を読み込むあいだ「処理中」を出す
     this.router.events.subscribe(e => {
       if (e instanceof NavigationStart) {

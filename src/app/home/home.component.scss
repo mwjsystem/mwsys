@@ -30,6 +30,7 @@ mat-card-title {
 .kari { font-size: 11px; color: #e65100; margin-left: 4px; }
 .sub { font-size: 13px; color: #666666; }
 .err { color: #c62828; font-size: 13px; }
+.notify { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 767px) {
   .dash { grid-template-columns: 1fr; padding: 8px; }
 }

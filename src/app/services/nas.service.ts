@@ -83,7 +83,7 @@ const STORE = 'handles';
  * false のあいだは本番環境でも、テスト環境と同じく「TEST」の入ったフォルダにしか保存しない
  * （プロトタイプとして使ってもらう間に、現行の NAS のフォルダへ書いてしまわないように）
  */
-const CUTOVER_DONE = false;
+export const CUTOVER_DONE = false;
 
 /** フォルダ名に TEST（大文字・小文字・全角を問わない）が入っているか */
 const hasTest = (name: string): boolean => /test|ｔｅｓｔ/i.test(name);
