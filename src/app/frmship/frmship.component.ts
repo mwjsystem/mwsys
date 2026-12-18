@@ -248,6 +248,27 @@ export class FrmshipComponent implements OnInit, AfterViewInit {
             : value == JDST.TOROKU || value == JDST.KEEP_FAX ? '#e65100' : '#666666';
     }
 
+    findFormOf(buntype: string | null): DenForm | undefined {
+        return findForm(this.forms, buntype);
+    }
+
+    /** 一覧で納品書タイプを変えた（受注伝票に保存する） */
+    async changeBuntype(row: ShipRow, sel: HTMLSelectElement) {
+        const v = sel.value;
+        if (!v) {
+            return;
+        }
+        const old = row.buntype;
+        try {
+            row.buntype = await this.shipsrv.setBuntype(row.denno, Number(v));
+            this.usrsrv.toastInf('伝票 ' + row.denno + ' の納品書タイプを「' + this.formName(v) + '」にしました');
+        } catch (e) {
+            sel.value = old == null ? '' : String(Number(old));
+            this.usrsrv.toastErr('納品書タイプを変えられませんでした', (e as Error).message);
+        }
+        this.cdRef.detectChanges();
+    }
+
     formName(buntype: string | null): string {
         return findForm(this.forms, buntype)?.name ?? (buntype ? buntype + '（未登録）' : '未設定');
     }

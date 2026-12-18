@@ -6,6 +6,7 @@ import { UserService } from './../services/user.service';
 import { BunruiService } from './../services/bunrui.service';
 import { OkuriService } from './../services/okuri.service';
 import { NasService } from './../services/nas.service';
+import { JyuDefaultService } from './../services/jyudefault.service';
 import { NAS_SHIP, NAS_FAX, LOCAL_HIKAE, LOCAL_OKURICSV } from './../share/nasfolder/nasfolder.component';
 import { ShipPdfService, ShipAdr, ShipDoc, ShipLine, ShipSystem } from './ship-pdf.service';
 import { JDST, BuntypeRow, BunshoRow, DenForm, buildForms, findForm, isKeepStage, shipNote } from './ship-forms';
@@ -36,6 +37,10 @@ export interface ShipRow {
   total: number | null;
   denku: number | null;
   keep: string | null;
+  /** 受注先の名前（顧客マスタ） */
+  mname?: string;
+  /** 納品先の名前（住所の宛名。無ければ納品先の顧客名） */
+  nname?: string;
   /** 画面のチェック */
   chk?: boolean;
 }
@@ -96,6 +101,7 @@ interface LoadResult {
   msstaff: { code: string; sei: string; mei: string | null }[];
   mshokuri: { code: string; name: string }[];
   mssystem: ShipSystem[];
+  trkeep: { denno: number }[];
 }
 interface GoodsResult { msgoods: { gcode: string; unit: string | null; tanano: string | null; jan: string | null }[] }
 
@@ -142,6 +148,7 @@ export class ShipService {
   private okrsrv = inject(OkuriService);
   private nassrv = inject(NasService);
   private spdfsrv = inject(ShipPdfService);
+  private defsrv = inject(JyuDefaultService);
   private apollo = inject(Apollo);
 
   /** 受注一覧（削除済を除く。出荷予定日・伝票番号の順） */
@@ -173,7 +180,56 @@ export class ShipService {
     const { data } = await firstValueFrom(this.apollo.query<{ trjyuden: ShipRow[] }>({
       query: GetList, fetchPolicy: 'network-only', variables: { where: { _and: where } }
     }));
-    return (data as { trjyuden: ShipRow[] }).trjyuden.map(e => ({ ...e }));
+    const rows = (data as { trjyuden: ShipRow[] }).trjyuden.map(e => ({ ...e }));
+    await this.setNames(rows);
+    return rows;
+  }
+
+  /**
+   * 受注先・納品先の名前を顧客マスタ・住所から入れる。
+   * 画面共通の顧客名（mcdtxt）は大分類 2 の顧客（Web・楽天など）を読んでいないため、一覧では名前が空になっていた
+   */
+  private async setNames(rows: ShipRow[]): Promise<void> {
+    const mcds = [...new Set(rows.flatMap(r => [r.mcode, r.ncode]).filter((e): e is string => !!e))];
+    if (mcds.length == 0) {
+      return;
+    }
+    const Get = gql`
+      query get_shiplist_names($id: smallint!, $mcds: [String!]!) {
+        msmember(where: {id: {_eq: $id}, mcode: {_in: $mcds}}) { mcode sei mei }
+        msmadr(where: {id: {_eq: $id}, mcode: {_in: $mcds}}) { mcode eda adrname }
+      }`;
+    const members = new Map<string, string>();
+    const adrs = new Map<string, string>();
+    for (let i = 0; i < mcds.length; i += 1000) {
+      const { data } = await firstValueFrom(this.apollo.query<{ msmember: { mcode: string; sei: string | null; mei: string | null }[]; msmadr: { mcode: string; eda: number; adrname: string | null }[] }>({
+        query: Get, fetchPolicy: 'network-only', variables: { id: this.usrsrv.compid, mcds: mcds.slice(i, i + 1000) }
+      }));
+      data?.msmember.forEach(m => members.set(m.mcode, (m.sei ?? '') + (m.mei ?? '')));
+      data?.msmadr.forEach(a => adrs.set(a.mcode + '|' + Number(a.eda), (a.adrname ?? '').trim()));
+    }
+    rows.forEach(r => {
+      r.mname = members.get(r.mcode) ?? '';
+      const nc = r.ncode || r.mcode;
+      r.nname = adrs.get(nc + '|' + Number(r.nadr ?? 0)) || members.get(nc) || '';
+    });
+  }
+
+  /** 受注伝票の納品書タイプを変える（受注一覧から）。保存したコード（マスタの書き方 '01' か '1'）を返す */
+  async setBuntype(denno: number, no: number): Promise<string> {
+    const buntype = await this.defsrv.buntype(no);
+    const Upd = gql`
+      mutation set_ship_buntype($id: smallint!, $dno: Int!, $set: trjyuden_set_input!) {
+        update_trjyuden(where: {id: {_eq: $id}, denno: {_eq: $dno}}, _set: $set) { affected_rows }
+      }`;
+    const res = await firstValueFrom(this.apollo.mutate({
+      mutation: Upd,
+      variables: { id: this.usrsrv.compid, dno: denno, set: { buntype, updated_at: new Date(), updated_by: this.usrsrv.staff?.code ?? '' } }
+    }));
+    if (res.error) {
+      throw new Error(res.error.message);
+    }
+    return buntype;
   }
 
   /** 帳票を作るためのデータをまとめて読む */
@@ -193,6 +249,7 @@ export class ShipService {
         msstaff(where: {id: {_eq: $id}}) { code sei mei }
         mshokuri(where: {id: {_eq: $id}}) { code name }
         mssystem(where: {id: {_eq: $id}}) { kname invno zip adr tel fax }
+        trkeep(where: {id: {_eq: $id}, denno: {_in: $dnos}}) { denno }
       }`;
     // 2 回目: 1 回目で分かった顧客（受注先・納品先）と商品だけ
     const GetRef = gql`
@@ -225,6 +282,8 @@ export class ShipService {
     const kbn = (kubun: string, value: string | null): string =>
       this.bunsrv.kbn[kubun]?.find(e => e.value == value)?.viewval ?? value ?? '';
 
+    // キープ表を FAX した伝票（キープ表に載せた明細 trkeep がある）
+    const faxed = new Set((q.trkeep ?? []).map(k => k.denno));
     return dennos.map(dno => q.trjyuden.find(e => e.denno == dno)).filter((j): j is JyudenQ => !!j).map(j => {
       // 移行した返品伝票は金額が正で入っているので、帳票ではマイナスにする（現行の帳票と同じ）
       const sign = j.denku == 2 ? -1 : 1;
@@ -254,6 +313,7 @@ export class ShipService {
         staffName: staff ? staff.sei + (staff.mei ? '　' + staff.mei : '') : '',
         payName: kbn('pcode', j.pcode),
         keep: j.keep ? kbn('keep', j.keep) : '',
+        keepFax: faxed.has(j.denno),
         dmemo: j.dmemo ?? '',
         nmemo: j.nmemo ?? '',
         total: n(j.total),

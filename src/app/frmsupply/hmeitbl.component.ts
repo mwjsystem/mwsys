@@ -187,7 +187,7 @@ export class HmeitblComponent implements OnInit {
         ordering
         gskbn
         zkbn
-        msgtankas(limit:1,where: {day: {_lt: $day}}, order_by: {day: desc_nulls_last}) {
+        msgtankas(limit:1,where: {day: {_lte: $day}}, order_by: {day: desc_nulls_last}) {
           genka
           taxrate
           currency
@@ -199,7 +199,7 @@ export class HmeitblComponent implements OnInit {
       variables: {
         id: this.usrsrv.compid,
         gds: val,
-        day: this.parentCtl().day.value
+        day: this.usrsrv.formatDate(this.parentCtl().day.value || new Date())
       },
     })
       .valueChanges
@@ -216,8 +216,13 @@ export class HmeitblComponent implements OnInit {
           // console.log(msgds);
           rowCtl<RowField>(this.frmArr.controls[i]).gcode.setErrors(null);
           this.frmArr.controls[i].patchValue(msgds);
-          this.frmArr.controls[i].patchValue(msgds.msgtankas[0]);
+          this.frmArr.controls[i].patchValue(msgds.msgtankas[0] ?? {});
           this.frmArr.controls[i].patchValue({ day: this.parentCtl().day.value, mtax: this.parentCtl().mtax.value });
+          // 税率は商品マスタ（単価）の税率。単価に税率が無いときは 10（空のままだと保存でエラーになっていた）
+          const tr = rowCtl<RowField>(this.frmArr.controls[i]).taxrate;
+          if (tr.value == null || String(tr.value).trim() == '') {
+            tr.setValue(msgds.msgtankas[0]?.taxrate ?? 10);
+          }
           setSuu1(this.frmArr.controls[i]);
           this.calcTot();
         }

@@ -63,7 +63,11 @@ export class VendsService {
   }
 
   getVcdtxt(vcd: string): string {
-    const i: number = this.vends.findIndex(obj => obj.code == vcd);
+    const key = String(vcd ?? '').trim();
+    if (!key) {
+      return '';
+    }
+    const i: number = this.vends.findIndex(obj => String(obj.code ?? '').trim() == key);
     let vcdtxt: string = "";
     if (i > -1) {
       vcdtxt = this.vends[i].adrname;

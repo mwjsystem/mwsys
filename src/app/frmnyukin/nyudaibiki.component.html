@@ -9,9 +9,9 @@
 
 <div class="bulk">
   <div class="cond">
-    <label class="file" matTooltip="佐川の e-コレクトの明細の CSV（…e-collect_meisai….csv）を選びます" matTooltipClass="ttips">
-      <mat-icon>upload_file</mat-icon>代引の明細の CSV を選ぶ
-      <input type="file" accept=".csv,text/csv" (change)="load($event)" [disabled]="busy" style="display: none;">
+    <label class="file" matTooltip="佐川の e-コレクトの明細の CSV（…e-collect_meisai….csv）を選びます。Ctrl や Shift を押しながら、複数のファイルを選べます" matTooltipClass="ttips">
+      <mat-icon>upload_file</mat-icon>代引の明細の CSV を選ぶ（複数可）
+      <input type="file" accept=".csv,text/csv" multiple (change)="load($event)" [disabled]="busy" style="display: none;">
     </label>
     @if (fileName) {<span>{{fileName}}</span>}
   </div>

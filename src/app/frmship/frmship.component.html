@@ -123,13 +123,14 @@
         </ng-container>
         <ng-container matColumnDef="mcode">
           <th mat-header-cell *matHeaderCellDef>受注先</th>
-          <td mat-cell *matCellDef="let row">{{row.mcode | mcdtxt}}</td>
+          <td mat-cell *matCellDef="let row">{{row.mname || (row.mcode | mcdtxt)}}</td>
         </ng-container>
         <ng-container matColumnDef="ncode">
           <th mat-header-cell *matHeaderCellDef>納品先</th>
           <td mat-cell *matCellDef="let row">
             @if (row.ncode && (row.ncode != row.mcode || row.nadr > 1)) {
-              {{row.ncode | mcdtxt}}@if (row.nadr) {（{{row.nadr}}）}
+              <!-- 納品先の名前（住所の宛名）。以前は「受注先（枝番）」と出ていた -->
+              {{row.nname || (row.ncode | mcdtxt)}}
             }
           </td>
         </ng-container>
@@ -143,7 +144,17 @@
         </ng-container>
         <ng-container matColumnDef="buntype">
           <th mat-header-cell *matHeaderCellDef>納品書タイプ</th>
-          <td mat-cell *matCellDef="let row" [style.color]="formName(row.buntype).endsWith('）') || formName(row.buntype) == '未設定' ? '#c62828' : ''">{{formName(row.buntype)}}</td>
+          <!-- 一覧から納品書タイプを変えられる（受注伝票の buntype を書き換える） -->
+          <td mat-cell *matCellDef="let row" [style.color]="formName(row.buntype).endsWith('）') || formName(row.buntype) == '未設定' ? '#c62828' : ''">
+            <select class="bunsel" (change)="changeBuntype(row, $any($event.target))" [disabled]="busy">
+              @if (!findFormOf(row.buntype)) {
+                <option value="" selected>{{formName(row.buntype)}}</option>
+              }
+              @for (f of forms; track f.code) {
+                <option [value]="'' + f.code" [selected]="findFormOf(row.buntype)?.code == f.code">{{f.code}} {{f.name}}</option>
+              }
+            </select>
+          </td>
         </ng-container>
         <ng-container matColumnDef="total">
           <th mat-header-cell *matHeaderCellDef class="i_num">合計</th>

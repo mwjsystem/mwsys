@@ -49,6 +49,8 @@ export interface ShipDoc {
   payName: string;
   /** キープ（キープ表FAX済 など） */
   keep: string;
+  /** キープ表を倉庫に FAX した伝票（trkeep がある）。出荷指示書に「キープ表FAX済」と出す */
+  keepFax?: boolean;
   dmemo: string;
   nmemo: string;
   /** 金額（返品は負の値にしてある） */
@@ -564,7 +566,7 @@ export class ShipPdfService {
                 body: [
                   ['□', { text: '送り状宛先　　納入先', fillColor: '#cccccc' }, d.betsuno ? d.nsaki.name + '　　様' : ''],
                   ['□', { text: '納品書宛先　　　備考', fillColor: '#cccccc' }, lines(d.dmemo).join('\n')],
-                  [{ text: d.keep, colSpan: 3, bold: true }, '', '']
+                  [{ text: [d.keepFax ? '【キープ表FAX済】' : '', d.keep].filter(e => e).join('　'), colSpan: 3, bold: true }, '', '']
                 ]
               },
               layout: thin

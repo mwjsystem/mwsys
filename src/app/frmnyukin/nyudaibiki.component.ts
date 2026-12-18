@@ -82,18 +82,22 @@ export class NyudaibikiComponent {
 
   async load(ev: Event) {
     const input = ev.target as HTMLInputElement;
-    const file = input.files?.[0];
+    // 複数のファイルをまとめて選べる（同じお問い合せNo. の行は 1 つにする）
+    const files = [...(input.files ?? [])];
     input.value = '';
-    if (!file) {
+    if (files.length == 0) {
       return;
     }
-    this.fileName = file.name;
+    this.fileName = files.map(f => f.name).join('、');
     this.busy = true;
     this.error = '';
     this.message = '';
     this.rows = [];
     this.cdRef.detectChanges();
     try {
+      const rows: DaiRow[] = [];
+      const seen = new Set<string>();
+      for (const file of files) {
       const csv = parseCsv(await readText(file));
       const head = csv[0] ?? [];
       const col = (name: string) => head.findIndex(h => h.replace(/\s/g, '').startsWith(name));
@@ -102,21 +106,22 @@ export class NyudaibikiComponent {
         no: col('お問い合せNo'), amount: col('代引金'), fee: col('代引手数料')
       };
       if (ci.no < 0 || ci.amount < 0 || ci.y < 0) {
-        throw new Error('佐川の e-コレクトの明細ではありません（お問い合せNo.・代引金・振込日付の列がありません）');
+        throw new Error(file.name + ' は佐川の e-コレクトの明細ではありません（お問い合せNo.・代引金・振込日付の列がありません）');
       }
-      const rows: DaiRow[] = [];
       for (const c of csv.slice(1)) {
         const no = String(c[ci.no] ?? '').replace(/\D/g, '');
         const amount = money(c[ci.amount]);
-        if (!no || !Number.isFinite(amount)) {
+        if (!no || !Number.isFinite(amount) || seen.has(no)) {
           continue;
         }
+        seen.add(no);
         const day = String(c[ci.y]).trim() + '-' + String(c[ci.m]).trim().padStart(2, '0') + '-' + String(c[ci.d]).trim().padStart(2, '0');
         const sd = String(c[ci.sday] ?? '').trim();
         rows.push({
           okurino: no, day, sday: sd.length == 8 ? sd.slice(0, 4) + '-' + sd.slice(4, 6) + '-' + sd.slice(6) : sd,
           amount, fee: money(c[ci.fee]) || 0, order: null, state: 'none', ref: '佐川代引 ' + no, on: false
         });
+      }
       }
       if (rows.length == 0) {
         throw new Error('代引の行がありません');
