@@ -174,11 +174,11 @@ $$;
 -- 3d. 代引の受注伝票の代引金額・代引消費税に、合計金額・消費税を入れる（2026-12-19。現行には代引金額の項目が無い）
 --     代引 = 配送方法マスタの代引が空でない、または名前に「代」がある配送方法（同梱代・福山代など）。画面（okuri.service の isDaibiki）と同じ
 --     409150・405482 は、現行の fmemo3 に入れてある金額（合計と違う、お客様からの回収額）を jyuden_*.sql が出しているので、入っていればそのまま残す
---     返品（denku 2）と合計 0 円は入れない。何度流してもよい。マーシャル（id 1）だけ（東海堂 id 2 は不要。2026-12-19 決定）
+--     返品（denku 2）と合計 0 円は入れない。何度流してもよい。東海堂（id 2）にも入れる（2026-12-19 決定）
 UPDATE trjyuden j
    SET daibiki = j.total, daibzei = coalesce(j.taxtotal, 0)
   FROM mshokuri h
- WHERE j.id = :comp AND j.id = 1 AND h.id = j.id AND trim(h.code::text) = trim(j.hcode::text)
+ WHERE j.id = :comp AND h.id = j.id AND trim(h.code::text) = trim(j.hcode::text)
    AND (nullif(trim(h.daibiki::text), '') IS NOT NULL OR h.name LIKE '%代%')
    AND coalesce(j.denku, 0) <> 2
    AND coalesce(j.daibiki, 0) = 0

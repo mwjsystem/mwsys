@@ -5,7 +5,7 @@
 -- （全部で約 20 万件あり、Hasura の SQL 画面の制限時間 10 秒では一度に終わらないため）。
 --   ・1 回目で直近 1 年あまりの伝票に入る。結果の「残り」が 0 になるまで、同じ SQL をくり返し流す
 --   ・制限時間のエラーになったときは、LIMIT 10000 を小さくする（エラーの回の変更は残らない）
---   ・マーシャル（id 1）だけ（東海堂 id 2 は不要）
+--   ・全部の会社が対象（東海堂 id 2 にも入れる）
 --   ・public に流すときは、下の search_path を public に変える
 --   ・Hasura が全体を 1 つのトランザクションで流すので、BEGIN / COMMIT は書かない
 -- =====================================================================
@@ -16,8 +16,7 @@ WITH t AS (
   SELECT j.id, j.denno
     FROM trjyuden j
     JOIN mshokuri h ON h.id = j.id AND trim(h.code::text) = trim(j.hcode::text)
-   WHERE j.id = 1
-     AND (nullif(trim(h.daibiki::text), '') IS NOT NULL OR h.name LIKE '%代%')
+   WHERE (nullif(trim(h.daibiki::text), '') IS NOT NULL OR h.name LIKE '%代%')
      AND coalesce(j.denku, 0) <> 2
      AND coalesce(j.daibiki, 0) = 0
      AND coalesce(j.total, 0) > 0
@@ -35,8 +34,7 @@ ALTER TABLE trjyuden ENABLE TRIGGER USER;
 SELECT current_schema() AS schema, count(*) AS "残り", max(j.day) AS "残りの一番新しい受注日"
   FROM trjyuden j
   JOIN mshokuri h ON h.id = j.id AND trim(h.code::text) = trim(j.hcode::text)
- WHERE j.id = 1
-   AND (nullif(trim(h.daibiki::text), '') IS NOT NULL OR h.name LIKE '%代%')
+ WHERE (nullif(trim(h.daibiki::text), '') IS NOT NULL OR h.name LIKE '%代%')
    AND coalesce(j.denku, 0) <> 2
    AND coalesce(j.daibiki, 0) = 0
    AND coalesce(j.total, 0) > 0;
