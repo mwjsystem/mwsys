@@ -259,24 +259,6 @@ export class UserService {
     // return observable;
   }
 
-  addCheckDigit(jan: number): number {
-    let janstr = jan.toString();
-    let evenNum = 0,
-      oddNum = 0;
-    for (var i = 0; i < janstr.length - 1; i++) {
-      if (i % 2 == 0) {
-        // 「奇数」かどうか（0から始まるため、iの偶数と奇数が逆）
-        oddNum += parseInt(janstr[i]);
-      } else {
-        evenNum += parseInt(janstr[i]) * 3;
-      }
-    }
-    let sumNum = oddNum + evenNum;
-    let chkNum = sumNum % 10 === 0 ? 0 : 10 - (sumNum % 10);
-    // console.log(jan,sumNum + "_" + chkNum);
-    return parseInt(janstr + chkNum.toString());
-  }
-
   addCheckDigit7(okrno: number): string {
     const chkNum: number = okrno % 7;
     return okrno.toString() + chkNum.toString();

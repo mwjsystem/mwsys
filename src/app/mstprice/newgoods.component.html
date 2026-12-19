@@ -1,0 +1,88 @@
+<mat-toolbar color="primary" class="toolbar mat-elevation-z8">
+  <div class="flex flex-nowrap items-center" style="gap: 6px;">
+    <span style="font-size: 16px; margin-right: 12px;">新規品番取込</span>
+    <a mat-flat-button color="primary" routerLink="/mstgoods"><mat-icon>inventory_2</mat-icon>商品マスタ</a>
+    <span class="env">登録先：{{envName}}</span>
+  </div>
+</mat-toolbar>
+
+<div class="page">
+  <div class="cond">
+    <input #xls type="file" accept=".xlsx,.xlsm" hidden (change)="onFile($event)">
+    <button mat-flat-button color="primary" type="button" (click)="xls.click()" [disabled]="busy"><mat-icon>upload_file</mat-icon>商品規格書を選ぶ</button>
+    <span>{{fileName}}</span>
+  </div>
+  <div class="sub">規格書の「登録用」シートを読みます。登録済みの商品は変えません。JANコードが空の商品には、登録するときに次の番号を付けます。</div>
+
+  @if (error) {<div class="err">{{error}}</div>}
+  @if (message) {<div class="msg">{{message}}</div>}
+
+  @if (groups.length > 0) {
+    <table class="tbl grp">
+      <thead><tr><th>新しい品番</th><th>商品名（グループ）</th><th>フリガナ</th><th>カテゴリ</th><th>仕入先</th><th>素材</th></tr></thead>
+      <tbody>
+        @for (g of groups; track g.code) {
+          <tr><td><b>{{g.code}}</b></td><td>{{g.name}}</td><td>{{g.kana}}</td><td>{{kbn(g)}}</td><td>{{g.vcode}}</td><td class="small">{{g.sozai}}</td></tr>
+        }
+      </tbody>
+    </table>
+  }
+
+  @if (rows.length > 0) {
+    <div class="bar">
+      <button mat-stroked-button type="button" (click)="setAll(true)" [disabled]="busy">すべて選ぶ</button>
+      <button mat-stroked-button type="button" (click)="setAll(false)" [disabled]="busy">すべて外す</button>
+      <button mat-flat-button color="warn" type="button" (click)="save()" [disabled]="busy || checked.length == 0">
+        <mat-icon>task_alt</mat-icon>商品マスタに登録（{{checked.length}} 商品）
+      </button>
+    </div>
+    <div class="scroll">
+      <table class="tbl">
+        <thead>
+          <tr>
+            <th></th><th>行</th><th>品番</th><th>商品コード</th><th>商品名</th><th>確認</th><th>サイズ</th><th>色</th><th>単位</th><th>JANコード</th>
+            <th class="num">{{tankaName('tanka1')}}</th><th class="num">{{tankaName('tanka2')}}</th><th class="num">{{tankaName('tanka3')}}</th>
+            <th class="num">{{tankaName('tanka7')}}</th><th class="num">{{tankaName('tanka8')}}</th><th class="num">営業原価</th><th class="num">仕入原価</th>
+            <th>税率</th><th>開始日</th><th>送料</th><th class="num">個口数</th><th class="num">1個口最大</th><th class="num">重量kg</th><th class="num">ロット</th><th>海外品番</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows; track r.row) {
+            <tr [class.ng]="r.errs.length > 0" [class.ex]="r.exists">
+              <td><input type="checkbox" [(ngModel)]="r.on" [disabled]="busy || !can(r)"></td>
+              <td>{{r.row}}</td><td>{{r.code}}</td><td><b>{{r.gcode}}</b></td><td class="small">{{r.gtext}}</td>
+              <td class="small">
+                @for (e of r.errs; track $index) {<div class="e">{{e}}</div>}
+                @for (w of r.warns; track $index) {<div class="w">{{w}}</div>}
+              </td>
+              <td>{{r.size}}</td><td>{{r.color}}</td><td>{{r.unit}}</td>
+              <td>@if (r.autoJan) {@if (!r.exists) {自動で付ける}} @else {{{r.jan}}}</td>
+              <td class="num">{{r.tanka.tanka1 | number}}</td><td class="num">{{r.tanka.tanka2 | number}}</td><td class="num">{{r.tanka.tanka3 | number}}</td>
+              <td class="num">{{r.tanka.tanka7 | number}}</td><td class="num">{{r.tanka.tanka8 | number}}</td>
+              <td class="num">{{r.cost | number}}</td><td class="num">{{r.genka | number}} {{r.genka ? r.currency : ''}}</td>
+              <td>{{r.taxrate}}%</td><td>{{r.day}}</td><td>{{r.send}}</td>
+              <td class="num">{{r.koguchi}}</td><td class="num">{{r.max}}</td><td class="num">{{r.weight}}</td><td class="num">{{r.lot}}</td><td>{{r.vgcode}}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @if (saved.length > 0) {
+    <div class="bar">
+      <button mat-stroked-button type="button" (click)="janList()" [disabled]="busy"><mat-icon>download</mat-icon>JAN の一覧（Excel）</button>
+      <span class="sub">JAN 管理表に書き足すときに使います</span>
+    </div>
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th>商品コード</th><th>商品名</th><th>JANコード</th><th></th></tr></thead>
+        <tbody>
+          @for (r of saved; track r.gcode) {
+            <tr><td><a [routerLink]="['/mstgoods', '3', r.code]"><b>{{r.gcode}}</b></a></td><td>{{r.gtext}}</td><td>{{r.jan}}</td><td class="small">{{r.autoJan ? '自動' : ''}}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>

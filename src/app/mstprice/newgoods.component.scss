@@ -1,0 +1,10 @@
+// 受注伝票などを開いたあとの「mat-toolbar { position: fixed }」がこの画面に効かないようにする
+.toolbar { position: relative; z-index: auto; }
+.env { margin-left: 16px; font-size: 13px; }
+.grp { margin-bottom: 8px; }
+.tbl {
+  tr.ng td { background: #fde7e7; }
+  tr.ex td { color: #888888; }
+  .e { color: #c62828; }
+  .w { color: #b26a00; }
+}

@@ -11,6 +11,7 @@ import { StoreService } from './../services/store.service';
 import { StockService, GzaiRef } from './../services/stock.service';
 import { GoodsService } from './goods.service';
 import { BunruiService } from './../services/bunrui.service';
+import { JanService } from './../services/jan.service';
 import { GzaiComponent } from './../share/gzai/gzai.component';
 import { MatIconButton, MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -49,6 +50,7 @@ export class GdstblComponent {
   stcsrv = inject(StockService);
   gdssrv = inject(GoodsService);
   bunsrv = inject(BunruiService);
+  private jansrv = inject(JanService);
 
   readonly parentForm = input.required<FormGroup>();
   private paginator!: MatPaginator;
@@ -113,7 +115,17 @@ export class GdstblComponent {
     return tooltip;
   }
   async setJan(i: number) {
-    rowCtl<RowField>(this.frmArr.controls[i]).jan.setValue(this.usrsrv.addCheckDigit(await this.usrsrv.getNumber('jan', 1)));
+    try {
+      // まだ保存していない行で付けた番号とも重ならないようにする
+      const used: string[] = this.frmArr.getRawValue().map((r: { jan: unknown }) => String(r.jan ?? ''));
+      const [jan] = await this.jansrv.next(1, used);
+      rowCtl<RowField>(this.frmArr.controls[i]).jan.setValue(jan);
+      this.parentForm().markAsDirty();
+      this.cdRef.detectChanges();
+    } catch (e) {
+      this.usrsrv.toastErr('JAN の採番', (e as Error).message);
+      console.log('error setJan', e);
+    }
   }
   diaGzai(i: number) {
     let dialogConfig = new MatDialogConfig();
