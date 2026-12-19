@@ -16,6 +16,8 @@ export interface RoyCtx {
   recvFrom: string;
   /** 中分類の名前 */
   chuName: (code: string | null) => string;
+  /** 担当者の名前 */
+  staffName: (code: string | null) => string;
 }
 /** 集計から外した伝票 */
 export interface RoyExcl { denno: number; mcode: string; reason: string; memo: string }

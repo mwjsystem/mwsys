@@ -36,6 +36,8 @@ export interface RoyDen {
 export interface RoyLine {
   denno: number; line: number; gcode: string; gtext: string | null; suu: number; tanka: number; toutmoney: number;
   mmemo: string | null; sday: string | null;
+  /** 消費税金額 */
+  taxmoney: number;
   den: RoyDen;
   /** 返品（伝票区分 2）は -1 */
   sign: number;
@@ -142,7 +144,7 @@ export class RoyaltyService {
       query roy_lines($w: trjyuden_bool_exp!, $mw: trjyumei_bool_exp!) {
         trjyuden(where: $w, order_by: {denno: asc}) {
           ${DEN_FIELDS}
-          trjyumeis(where: $mw, order_by: {line: asc}) { line gcode gtext suu tanka toutmoney mmemo sday }
+          trjyumeis(where: $mw, order_by: {line: asc}) { line gcode gtext suu tanka toutmoney taxmoney mmemo sday }
         }
       }`;
     const id = this.usrsrv.compid;
@@ -157,7 +159,7 @@ export class RoyaltyService {
       den.denku = numOrNull(den.denku);
       for (const m of trjyumeis) {
         ret.push({
-          ...m, gcode: (m.gcode ?? '').trim(), suu: num(m.suu), tanka: num(m.tanka), toutmoney: num(m.toutmoney),
+          ...m, gcode: (m.gcode ?? '').trim(), suu: num(m.suu), tanka: num(m.tanka), toutmoney: num(m.toutmoney), taxmoney: num(m.taxmoney),
           denno: den.denno, den, sign: den.denku == 2 ? -1 : 1
         });
       }

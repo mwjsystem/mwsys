@@ -10,16 +10,17 @@ import { MatFormField, MatLabel, MatInput, MatSuffix } from '@angular/material/i
 import { MatSelect, MatOption } from '@angular/material/select';
 import { MatDatepickerInput, MatDatepickerToggle, MatDatepicker } from '@angular/material/datepicker';
 import { loadExcelJs, excelBuffer } from './../services/busy.service';
+import { StaffService } from './../services/staff.service';
 import { RoyOrg, RoyaltyService } from './royalty.service';
 import { RoyCtx, RoyResult, ashihara, ibko, naniwa, nas, oishi, yushi } from './royalty-calc';
 import { daido, jkjo, rengo } from './royalty-calc2';
 import { shinAnnual, shinkyoku } from './royalty-shin';
-import { kenbu, khanki, real, zenkoren } from './royalty-calc3';
+import { enshin, kenbu, khanki, real, zenkoren } from './royalty-calc3';
 
 /** 団体のキー → 集計 */
-const CALC: Record<string, (c: RoyCtx) => Promise<RoyResult>> = { shinkyoku, daido, ashihara, rengo, naniwa, jkjo, yushi, nas, ibko, oishi, kenbu, zenkoren, khanki, real };
+const CALC: Record<string, (c: RoyCtx) => Promise<RoyResult>> = { shinkyoku, daido, ashihara, rengo, naniwa, jkjo, yushi, nas, ibko, oishi, kenbu, zenkoren, khanki, real, enshin };
 /** 半期で集計する団体 */
-const HALF = ['khanki'];
+const HALF = ['khanki', 'enshin'];
 /** 四半期で集計する団体 */
 const QUARTER = ['zenkoren'];
 /** 1 年で集計する団体 */
@@ -41,6 +42,7 @@ const iso = (d: Date): string => d.getFullYear() + '-' + ('0' + (d.getMonth() + 
 })
 export class ReproyalComponent implements OnInit {
   private srv = inject(RoyaltyService);
+  private stfsrv = inject(StaffService);
   private title = inject(Title);
   private cdRef = inject(ChangeDetectorRef);
 
@@ -119,9 +121,11 @@ export class ReproyalComponent implements OnInit {
   private async ctx(): Promise<RoyCtx> {
     const m = await this.srv.master(this.org);
     const f = new Date(this.from);
+    await this.stfsrv.getStaff();
     return {
       srv: this.srv, m, from: iso(f), to: iso(new Date(this.to)), y: f.getFullYear(), mth: f.getMonth() + 1,
-      recvFrom: iso(new Date(this.recvFrom)), chuName: await this.srv.chubunruiName()
+      recvFrom: iso(new Date(this.recvFrom)), chuName: await this.srv.chubunruiName(),
+      staffName: code => code ? this.stfsrv.tcds.find(e => String(e.value ?? '').trim() == code.trim())?.viewval ?? '' : ''
     };
   }
 

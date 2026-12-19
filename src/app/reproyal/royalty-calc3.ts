@@ -268,3 +268,48 @@ export async function khanki(c: RoyCtx): Promise<RoyResult> {
   });
   return ret;
 }
+
+// ---------------------------------------------------------------------
+// 円心会館（中分類 028 の伝票のすべての明細。仕入金額 = 税抜金額 × 率。半期）
+//   現行は、SQL の結果の CSV（円心ロイヤリティ開始日-終了日.csv）。送料・代引手数料なども含める
+
+const ENSHIN_CHUBUNRUI = '028';
+
+export async function enshin(c: RoyCtx): Promise<RoyResult> {
+  const ret = empty();
+  const items = itemsOf(c);
+  const lines = (await c.srv.lines({ ...udayIn(c), chubunrui: { _eq: ENSHIN_CHUBUNRUI } }))
+    .sort((a, b) => byCode(a.gcode, b.gcode) || a.denno - b.denno || a.line - b.line);
+  const names = await c.srv.members(lines.map(l => l.den.mcode ?? ''));
+  const rateOf = (l: RoyLine): number => findItem(items, l.gcode)?.rate ?? 0;
+  const norate = [...new Set(lines.filter(l => !rateOf(l)).map(l => l.gcode))];
+  if (norate.length > 0) {
+    ret.warns.push('率が無い商品（仕入金額は 0。ロイヤリティマスタを確かめてください）: ' + norate.join('、'));
+  }
+  const money = (l: RoyLine): number => l.toutmoney * l.sign;
+  // 率を掛けた端数の誤差を消す（小数 2 桁）
+  const siire = (l: RoyLine): number => Math.round(money(l) * rateOf(l) * 100) / 100;
+  const sum = (f: (l: RoyLine) => number): number => Math.round(lines.reduce((s, l) => s + f(l), 0) * 100) / 100;
+  ret.notes.push('対象の伝票 ' + new Set(lines.map(l => l.denno)).size + ' 件・明細 ' + lines.length + ' 行、税抜金額 ' + sum(money).toLocaleString()
+    + ' 円、仕入金額 ' + sum(siire).toLocaleString() + ' 円');
+  ret.books.push({
+    file: '円心ロイヤリティ' + c.from.replace(/-/g, '') + '-' + c.to.replace(/-/g, ''), fill: wb => {
+      const ws = sheet(wb, '明細');
+      widths(ws, [10, 10, 14, 26, 14, 34, 8, 9, 32, 32, 12, 11, 14, 14, 12]);
+      const end = table(ws, 1, 1, ['伝票番号', '担当者コード', '担当者', '氏名', '商品コード', '商品名', '数量', '伝票区分', '伝票備考', '納品書備考', '仕入金額', '税抜単価',
+        '税抜金額(返品ﾏｲﾅｽ)', '消費税金額(返品ﾏｲﾅｽ)', '売上日'],
+        lines.map(l => (r: number) => [l.denno, (l.den.tcode ?? '').trim(), c.staffName(l.den.tcode), names.get(l.den.mcode ?? '')?.fullname ?? '', l.gcode, l.gtext, l.suu * l.sign,
+          l.sign < 0 ? '返品' : '受注', l.den.dmemo, l.den.nmemo, fx(`M${r}*${rateOf(l)}`, siire(l)), l.tanka, money(l), l.taxmoney * l.sign, md(l.den.uday)]),
+        ['0', undefined, undefined, undefined, undefined, undefined, NUM, undefined, undefined, undefined, '#,##0.00', NUM, NUM, NUM]);
+      const t = end + 1;
+      merge(ws, t, 1, t, 10, '合計').font = { bold: true };
+      ([[11, sum(siire), '#,##0.00'], [13, sum(money), NUM], [14, sum(l => l.taxmoney * l.sign), NUM]] as [number, number, string][]).forEach(([col, v, f]) =>
+        put(ws, t, col, fx(lines.length ? `SUM(${at(2, col)}:${at(end, col)})` : '0', v), f).font = { bold: true });
+      box(ws, t, 1, t, 15);
+      ws.autoFilter = { from: 'A1', to: 'O' + end };
+      ws.views = [{ state: 'frozen', ySplit: 1 }];
+      printFit(ws, true);
+    }
+  });
+  return ret;
+}
