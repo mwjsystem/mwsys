@@ -298,7 +298,11 @@ export class JmeitblComponent implements OnInit {
 
     // console.log(+this.frmArr.getRawValue()[i]['pable'] - +this.frmArr.getRawValue()[i]['suu'],this.frmArr.getRawValue()[i]['spec'] == null);
     if (this.frmArr.getRawValue()[i]['pable'] == null) {
-      this.frmArr.controls[i].patchValue({ spec: null });
+      // 在庫を読み終わるまでは在庫種別を空にして、読めてから決める。受発注の商品は「発注」に決まっているので消さない
+      // （消すと、在庫を読んだあとで「要確認」になり、保存しても発注伝票ができない）
+      if (!this.frmArr.getRawValue()[i]['ordering']) {
+        this.frmArr.controls[i].patchValue({ spec: null });
+      }
     } else if (+this.frmArr.getRawValue()[i]['pable'] - +this.frmArr.getRawValue()[i]['suu'] >= 10 && this.frmArr.getRawValue()[i]['spec'] == null) {
       this.frmArr.controls[i].patchValue({ spec: '1' });
     } else if (+this.frmArr.getRawValue()[i]['pable'] - +this.frmArr.getRawValue()[i]['suu'] < 10 && this.frmArr.getRawValue()[i]['spec'] == null) {
