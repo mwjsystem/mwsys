@@ -16,10 +16,12 @@
 --     住所は、残す顧客に同じ住所があればそれを使い、無ければ枝番を付け直して移す（伝票の納品先・依頼主の枝番も合わせる）。
 --     請求伝票の締め日が重なる・前回請求額の引き継ぎが正しくできないときは、統合できない
 --   ・操作ログ（tropelog）に 1 件残す。過去の操作ログの文章の中のコードは変えない
+--   ・コードの列の外部キーは、付け替えの最後にまとめて確かめるようにする（ふだんの動きは変わらない）（3.）
 --   ・実行中は、対象の表のトリガー（操作ログ・請求済の保護・加工指示の連番の付け直しなど）を動かさない（3.）
 --
 -- 適用方法: Hasura コンソール > Data > SQL で、search_path を test / public に切り替えて 1 回ずつ実行する。何度実行してもよい
---   対象の表にトリガーを作る SQL（操作ログなど）をあとで流し直したら、この SQL も流し直す（忘れると実行時に止まる）
+--   時間切れになるときは、Statement timeout を 120 にする
+--   対象の表にトリガーや外部キーを作る SQL（操作ログなど）をあとで流し直したら、この SQL も流し直す（忘れると実行時に止まる）
 -- =====================================================================
 SET search_path TO test;  -- 本番に適用するときは public に変更
 
@@ -238,6 +240,42 @@ BEGIN
 END
 $$;
 
+-- コードの列の外部キー（例: 商品価格 → 商品マスタ）のうち、まだ「最後にまとめて確かめる」ようにできないもの。
+-- 親と子のコードを順番に変えるので、1 文ごとに確かめられると、途中で必ずエラーになる。
+-- ON UPDATE CASCADE などは親と一緒に子も変わるので、そのままでよい
+CREATE OR REPLACE FUNCTION fcode_fks()
+RETURNS TABLE(con name, tbl name, updtype "char", valid boolean, def text) AS $$
+  WITH k AS (SELECT DISTINCT to_regclass(c.tbl)::oid AS rel, c.col
+               FROM unnest(ARRAY['goods', 'member', 'vendor']) x, fcode_cols(x) c)
+  SELECT f.conname, r.relname, f.confupdtype, f.convalidated, pg_get_constraintdef(f.oid)
+    FROM pg_constraint f
+    JOIN pg_class r ON r.oid = f.conrelid
+   WHERE f.contype = 'f' AND f.conparentid = 0
+     AND r.relnamespace = (SELECT n.oid FROM pg_namespace n WHERE n.nspname = current_schema())
+     AND (f.confupdtype = 'r' OR f.confupdtype = 'a' AND NOT f.condeferrable)
+     AND EXISTS (SELECT 1 FROM k JOIN pg_attribute a ON a.attrelid = k.rel AND a.attname = k.col
+                  WHERE a.attrelid = f.conrelid AND a.attnum = ANY (f.conkey)
+                     OR a.attrelid = f.confrelid AND a.attnum = ANY (f.confkey))
+$$ LANGUAGE sql STABLE
+SET search_path FROM CURRENT;
+
+-- ふだんは今までどおり 1 文ごとに確かめる（INITIALLY IMMEDIATE）。fcode_change の中だけ、最後に確かめる
+DO $$
+DECLARE
+  r record;
+BEGIN
+  FOR r IN SELECT * FROM fcode_fks() LOOP
+    IF r.updtype = 'r' THEN  -- RESTRICT はあとに回せないので、同じ意味の NO ACTION で作り直す
+      r.def := regexp_replace(r.def, ' ON UPDATE RESTRICT| NOT DEFERRABLE| DEFERRABLE| INITIALLY (IMMEDIATE|DEFERRED)| NOT VALID', '', 'g');
+      EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I, ADD CONSTRAINT %I %s DEFERRABLE INITIALLY IMMEDIATE%s',
+                     r.tbl, r.con, r.con, r.def, CASE WHEN r.valid THEN '' ELSE ' NOT VALID' END);
+    ELSE
+      EXECUTE format('ALTER TABLE %I ALTER CONSTRAINT %I DEFERRABLE INITIALLY IMMEDIATE', r.tbl, r.con);
+    END IF;
+  END LOOP;
+END
+$$;
+
 -- 文字の列に入る長さ（長さの決まりが無い列は 2000）
 CREATE OR REPLACE FUNCTION fcode_len(p_tbl text, p_col text) RETURNS integer AS $$
   SELECT coalesce((SELECT CASE WHEN a.atttypmod > 4 THEN a.atttypmod - 4 END FROM pg_attribute a
@@ -265,7 +303,8 @@ DECLARE
   v_eda integer;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('fcode_change'));
-  SELECT string_agg(t.tbl || '.' || t.trg, '、') INTO v_t FROM fcode_triggers() t;
+  SELECT string_agg(t.tbl || '.' || t.trg, '、') INTO v_t
+    FROM (SELECT x.tbl, x.trg FROM fcode_triggers() x UNION ALL SELECT y.tbl, y.con FROM fcode_fks() y) t;
   IF v_t IS NOT NULL THEN
     RAISE EXCEPTION 'コード付け替えの準備が古くなっています。20261223_code_change.sql を流し直してください（%）', v_t;
   END IF;
@@ -277,6 +316,7 @@ BEGIN
   END IF;
   SELECT array_agg(DISTINCT trim(x)) INTO v_from FROM unnest(string_to_array(p_from, ',')) x WHERE trim(x) <> '';
   PERFORM set_config('mwsys.recode', 'on', true);  -- このトランザクションの間だけ
+  SET CONSTRAINTS ALL DEFERRED;
 
   IF p_kind = 'merge' THEN
     FOREACH v_src IN ARRAY v_from LOOP
@@ -393,6 +433,7 @@ BEGIN
           left(CASE WHEN p_kind = 'merge' THEN '顧客の統合 ' ELSE 'コード付け替え ' END || array_to_string(v_from, ',') || '→' || v_to || '（' || coalesce(v_t, '') || '）', fcode_len('tropelog', 'memo')),
           coalesce(p_by, ''));
 
+  SET CONSTRAINTS ALL IMMEDIATE;  -- ここで外部キーをまとめて確かめる（合わなければエラーで、全部取り消し）
   PERFORM set_config('mwsys.recode', '', true);
   RETURN QUERY SELECT c.* FROM unnest(v_rows) c WHERE c.kbn <> 'ng';
 END
@@ -405,7 +446,7 @@ SET search_path FROM CURRENT;
 --   2. 表 tcodechg を Track し、staff に select 権限（Without any checks・すべての列）を付ける
 --   3. 関数 fcode_check を Track する（Track as Query）
 --   4. 関数 fcode_change を Track する（Track as Mutation）。開いて Permissions で staff を許可する
---   fcode_cols・fcode_triggers・fcode_len は Track しない
+--   fcode_cols・fcode_triggers・fcode_fks・fcode_len は Track しない
 --
 -- 確認用（対象に入れていない表に、コードらしい列が無いか。結果に出た表は、付け替えの対象にするか確かめる）:
 --   SELECT c.table_name, string_agg(c.column_name, ', ') FROM information_schema.columns c
