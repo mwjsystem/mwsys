@@ -321,10 +321,6 @@ export class FrminvoiceComponent extends BeforeunloadBase implements OnInit, Aft
         return cnt;
     }
 
-    /** 経理確認済にする（未確認 → 経理確認済） */
-    async keiri(all: boolean) {
-        await this.stepStatus(all, SST.MIKAKUNIN, SST.KEIRI, '経理確認済にします');
-    }
     /** 営業OK にする（営業確認依頼済 → 営業OK） */
     async eigyoOk(all: boolean) {
         await this.stepStatus(all, SST.IRAI, SST.EIGYO_OK, '営業OKにします');
@@ -335,10 +331,11 @@ export class FrminvoiceComponent extends BeforeunloadBase implements OnInit, Aft
             return;
         }
         const from = this.invoice.head.sstatus;
-        if (!confirm('請求伝票' + this.invoice.head.denno + 'の進捗を「' + this.statusName(from) + '」から「' + this.statusName(from - 1) + '」に戻します。よろしいですか？')) {
+        const to = from == SST.IRAI ? SST.MIKAKUNIN : from - 1;
+        if (!confirm('請求伝票' + this.invoice.head.denno + 'の進捗を「' + this.statusName(from) + '」から「' + this.statusName(to) + '」に戻します。よろしいですか？')) {
             return;
         }
-        await this.stepStatus(false, from, from - 1, '');
+        await this.stepStatus(false, from, to, '');
     }
     private async stepStatus(all: boolean, from: number, to: number, what: string) {
         const dennos = this.targetsOf(all, from);
@@ -366,12 +363,12 @@ export class FrminvoiceComponent extends BeforeunloadBase implements OnInit, Aft
 
     /**
      * 請求書を添付したメールの作成画面（Thunderbird）を開く。照会中の 1 件、または一覧でチェックした請求伝票。
-     * kind = 'sales'（営業担当へ確認依頼。経理確認済・営業確認依頼済［再送］が対象）
+     * kind = 'sales'（営業担当へ確認依頼。未確認・営業確認依頼済［再送］が対象）
      *       / 'customer'（顧客へ送付。営業OK・顧客送付済［再送］が対象）。
      * 送信は作成画面で担当者が行う。作成画面を開いた時点で、進捗を営業確認依頼済／顧客送付済に進める。
      */
     async mail(kind: 'sales' | 'customer', all: boolean) {
-        const [from, to] = kind == 'sales' ? [SST.KEIRI, SST.IRAI] : [SST.EIGYO_OK, SST.SOFU];
+        const [from, to] = kind == 'sales' ? [SST.MIKAKUNIN, SST.IRAI] : [SST.EIGYO_OK, SST.SOFU];
         const dennos = this.targetsOf(all, from, to);
         if (dennos.length == 0) {
             return;

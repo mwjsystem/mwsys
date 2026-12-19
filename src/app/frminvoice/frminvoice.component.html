@@ -9,12 +9,7 @@
       <button mat-flat-button color="primary" (click)="pdfOne()" [disabled]="busy">
         <mat-icon>picture_as_pdf</mat-icon>請求書PDF
       </button>
-      @if (invoice.head.sstatus == SST.MIKAKUNIN) {
-        <button mat-flat-button color="primary" (click)="keiri(false)" [disabled]="busy">
-          <mat-icon>fact_check</mat-icon>経理確認
-        </button>
-      }
-      @if (invoice.head.sstatus == SST.KEIRI || invoice.head.sstatus == SST.IRAI) {
+      @if (invoice.head.sstatus == SST.MIKAKUNIN || invoice.head.sstatus == SST.IRAI) {
         <button mat-flat-button color="primary" (click)="mail('sales', false)" [disabled]="busy">
           <mat-icon>forward_to_inbox</mat-icon>営業へ確認依頼{{invoice.head.sstatus == SST.IRAI ? '（再送）' : ''}}
         </button>
@@ -92,11 +87,8 @@
           <button mat-stroked-button type="button" (click)="pdfBatch()" [disabled]="busy || selRows.length == 0">
             <mat-icon>picture_as_pdf</mat-icon>PDF一括（{{selRows.length}}）
           </button>
-          <button mat-stroked-button type="button" (click)="keiri(true)" [disabled]="busy || selIn(SST.MIKAKUNIN).length == 0">
-            <mat-icon>fact_check</mat-icon>経理確認（{{selIn(SST.MIKAKUNIN).length}}）
-          </button>
-          <button mat-stroked-button type="button" (click)="mail('sales', true)" [disabled]="busy || selIn(SST.KEIRI, SST.IRAI).length == 0">
-            <mat-icon>forward_to_inbox</mat-icon>営業へ確認依頼（{{selIn(SST.KEIRI, SST.IRAI).length}}）
+          <button mat-stroked-button type="button" (click)="mail('sales', true)" [disabled]="busy || selIn(SST.MIKAKUNIN, SST.IRAI).length == 0">
+            <mat-icon>forward_to_inbox</mat-icon>営業へ確認依頼（{{selIn(SST.MIKAKUNIN, SST.IRAI).length}}）
           </button>
           <button mat-stroked-button type="button" (click)="eigyoOk(true)" [disabled]="busy || selIn(SST.IRAI).length == 0">
             <mat-icon>thumb_up</mat-icon>営業OK（{{selIn(SST.IRAI).length}}）
@@ -227,7 +219,7 @@
             @if (invoice.head.sstatus_at) {
               （{{invoice.head.sstatus_at | date:'yyyy/M/d H:mm'}} {{stfsrv.getName(invoice.head.sstatus_by ?? '')}}）
             }
-            <span style="color: #666;">　未確認 → 経理確認済 → 営業確認依頼済 → 営業OK → 顧客送付済</span>
+            <span style="color: #666;">　未確認 → 営業確認依頼済 → 営業OK → 顧客送付済</span>
           </p>
         }
         <div class="flex flex-row flex-wrap items-end" style="gap: 5px;">

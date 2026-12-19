@@ -4,10 +4,10 @@ import { UserService } from './../services/user.service';
 import gql from 'graphql-tag';
 import { Apollo } from 'apollo-angular';
 
-/** 送付の進捗（trseikyu.sstatus）の名前。添字が値 */
-export const SSTATUS = ['未確認', '経理確認済', '営業確認依頼済', '営業OK', '顧客送付済'] as const;
+/** 送付の進捗（trseikyu.sstatus）の名前。添字が値（1 は使わない。旧「経理確認済」は未確認とみなす） */
+export const SSTATUS = ['未確認', '未確認', '営業確認依頼済', '営業OK', '顧客送付済'] as const;
 /** 送付の進捗の値 */
-export const SST = { MIKAKUNIN: 0, KEIRI: 1, IRAI: 2, EIGYO_OK: 3, SOFU: 4 } as const;
+export const SST = { MIKAKUNIN: 0, IRAI: 2, EIGYO_OK: 3, SOFU: 4 } as const;
 
 /** 請求伝票（trseikyu、月次締め）のヘッダ */
 export class Seikyu {
