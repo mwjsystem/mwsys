@@ -12,6 +12,7 @@
 --   2025/1/1〜12/31（受付日）の現行の順位表と、上位 22 商品の数・額・構成率が合うことを確かめた式
 --
 -- 適用方法: Hasura コンソール > Data > SQL で、search_path を test / public に切り替えて 1 回ずつ実行する。何度実行してもよい
+-- インデックス（受付日の集計を速くする）は時間がかかるので、20261222_goodsrank_index.sql に分けた。無くても集計はできる
 -- 先に 20261221_msgoods_dantai.sql（団体組織）を流しておくこと
 -- =====================================================================
 SET search_path TO test;  -- 本番に適用するときは public に変更
@@ -30,8 +31,6 @@ CREATE TABLE IF NOT EXISTS tgoodsrank (
   , money    numeric  -- 売上額
   , rmoney   numeric  -- 返品額
 );
-
-CREATE INDEX IF NOT EXISTS trjyuden_day_idx ON trjyuden (id, day);
 
 CREATE OR REPLACE FUNCTION fgoodsrank(p_id smallint, p_kind text, p_from date, p_to date, p_tori text, p_dai text, p_chu text)
 RETURNS SETOF tgoodsrank AS $$
