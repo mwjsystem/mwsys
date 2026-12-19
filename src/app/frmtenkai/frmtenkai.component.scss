@@ -1,3 +1,5 @@
+// 受注伝票などを開いたあとに効く「mat-toolbar { position: fixed }」（app.component.scss）で、見出し（倉庫・担当者・伝票番号）が隠れないようにする
+.toolbar { position: relative; z-index: auto; }
 .dno { width: 9em; font-size: 15px; padding: 3px 6px; margin-left: 8px; }
 .tenkai { padding: 8px 12px; }
 .head {
