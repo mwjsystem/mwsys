@@ -15,6 +15,7 @@
 --   ・新システムに無い → 追加（CSV に無い列は既定値）
 --   ・新システムにあって CSV に無い → 何もしない（件数と一覧だけ表示）
 --   msgzai（構成品）だけは、CSV にある商品について、CSV に無くなった構成品の行を消す（構成は 1 商品分まとめて現行に合わせる）
+--   msgtanka の消費税率（taxrate）は、最後に 8% 以外（空・0 など）をすべて 10% にする（現行は空を 10% とみなしていた）
 --   updated_at / updated_by が CSV に無ければ、上書き・追加した行に now() / 'migration' を入れる
 --
 -- 商品の履歴（20261121_goods_history.sql）などのトリガーは止めて行う（移行の上書きを履歴に残さない）
@@ -179,6 +180,17 @@ BEGIN
                          AND NOT EXISTS (SELECT 1 FROM mig_msgzai s WHERE %s)', joinc) USING comp;
       GET DIAGNOSTICS n = ROW_COUNT;
       INSERT INTO mig_goods_result VALUES (t, '消した構成品（現行で外された）', n, NULL);
+    END IF;
+
+    -- 消費税率: 8% 以外（空・0 など）はすべて 10% にする（現行は空を 10% とみなしていた。2026-12-19 決定。db/20261224_taxrate.sql と同じ）
+    --   書き方も 8 / 10 にそろえる。新システムにだけある行・過去の適用開始日の行も直す
+    IF t = 'msgtanka' THEN
+      UPDATE msgtanka d SET taxrate = x.rate
+        FROM (SELECT id, gcode, day, CASE WHEN trim(taxrate::text) ~ '^(8(\.0*)?|0?\.080*)$' THEN '8' ELSE '10' END AS rate
+                FROM msgtanka WHERE id = comp) x
+       WHERE d.id = x.id AND d.gcode = x.gcode AND d.day = x.day AND d.taxrate::text IS DISTINCT FROM x.rate;
+      GET DIAGNOSTICS n = ROW_COUNT;
+      INSERT INTO mig_goods_result VALUES (t, '消費税率を 8 / 10 にそろえた行', n, NULL);
     END IF;
 
     -- 新システムにだけある行（何もしない）
