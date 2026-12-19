@@ -1,0 +1,12 @@
+.kinds label, .modes label { margin-right: 18px; cursor: pointer; }
+.kinds { font-size: 16px; }
+.code { width: 16em; font-size: 16px; padding: 4px; text-transform: none; }
+.code.wide { width: 34em; }
+.cap { width: 8em; }
+.sum { padding: 4px 12px; p { margin: 2px 0; } }
+.ng { color: #c62828; font-weight: bold; }
+.warnt { color: #b26a00; font-weight: bold; }
+tr.st-ng td, tr.st-err td { background: #fde7e7; }
+tr.st-done td { background: #e6f4e6; }
+.scroll { max-height: calc(100vh - 420px); min-height: 200px; }
+table.rep .wrap { white-space: normal; max-width: 50em; }

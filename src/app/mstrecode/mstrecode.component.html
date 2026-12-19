@@ -1,0 +1,95 @@
+<mat-toolbar color="primary" class="toolbar mat-elevation-z8">
+  <span>コード付け替え</span>
+  <span class="env">接続先：{{envName}}</span>
+</mat-toolbar>
+<div class="bar kinds">
+  @for (k of kinds; track k.value) {
+    <label><input type="radio" name="kind" [value]="k.value" [(ngModel)]="kind" (change)="changeKind()" [disabled]="busy"> {{k.label}}</label>
+  }
+</div>
+<p class="note">{{def.note}}</p>
+<p class="note">伝票を入力している人がいない時間に行ってください。開いたままの伝票を保存すると、古いコードに戻ってしまいます。</p>
+<div class="bar modes">
+  <label><input type="radio" name="mode" value="one" [(ngModel)]="mode" (change)="reset()" [disabled]="busy"> 1 件ずつ</label>
+  <label><input type="radio" name="mode" value="file" [(ngModel)]="mode" (change)="reset()" [disabled]="busy"> ファイル（CSV）でまとめて</label>
+</div>
+
+@if (mode == 'one') {
+  <div class="bar">
+    <span class="cap">{{kind == 'merge' ? 'まとめる顧客' : '今のコード'}}</span>
+    <input class="code" [class.wide]="kind == 'merge'" name="from" [(ngModel)]="from" (ngModelChange)="reset()" [disabled]="busy" autocomplete="off"
+      [placeholder]="kind == 'merge' ? 'カンマ区切りで複数入れられます' : ''" (keydown.f4)="$event.preventDefault(); help('from')">
+    <button mat-icon-button type="button" (click)="help('from')" [disabled]="busy" title="さがす"><mat-icon>find_replace</mat-icon></button>
+  </div>
+  <div class="bar">
+    <span class="cap">{{kind == 'merge' ? '残す顧客' : '新しいコード'}}</span>
+    <input class="code" name="to" [(ngModel)]="to" (ngModelChange)="reset()" [disabled]="busy" autocomplete="off"
+      [attr.maxlength]="kind == 'member' || kind == 'merge' ? 12 : null" (keydown.enter)="check()">
+    @if (kind == 'merge') {
+      <button mat-icon-button type="button" (click)="help('to')" [disabled]="busy" title="さがす"><mat-icon>find_replace</mat-icon></button>
+    }
+    <button mat-stroked-button type="button" (click)="check()" [disabled]="busy"><mat-icon>search</mat-icon>確認</button>
+    <button mat-flat-button color="primary" type="button" (click)="run()" [disabled]="!canRun"><mat-icon>published_with_changes</mat-icon>実行</button>
+  </div>
+} @else {
+  <p class="note">1 行に「{{kind == 'merge' ? 'まとめる顧客コード,残す顧客コード' : '今のコード,新しいコード'}}」を並べた CSV です（タブ区切りも可。現行の付替用のファイルがそのまま使えます）。</p>
+  <div class="bar">
+    <button mat-stroked-button type="button" (click)="fi.click()" [disabled]="busy"><mat-icon>upload_file</mat-icon>ファイルを選ぶ</button>
+    <input #fi type="file" accept=".csv,.txt,.tsv" hidden (change)="readFile($event)">
+    <span>{{fileName}}</span>
+    <button mat-stroked-button type="button" (click)="checkFile()" [disabled]="busy || files.length == 0"><mat-icon>search</mat-icon>確認</button>
+    <button mat-flat-button color="primary" type="button" (click)="runFile()" [disabled]="busy || fileOks.length == 0"><mat-icon>published_with_changes</mat-icon>実行</button>
+    @if (fileNgs.length > 0) {
+      <button mat-button type="button" (click)="errFile()" [disabled]="busy"><mat-icon>download</mat-icon>できなかった行を出す</button>
+    }
+  </div>
+}
+@if (progress) {
+  <p class="msg">{{progress}}</p>
+}
+@if (error) {
+  <p class="err">{{error}}</p>
+}
+@if (message) {
+  <p class="msg">{{message}}</p>
+}
+
+@if (mode == 'one' && rows.length > 0) {
+  <div class="sum">
+    @for (f of shownFrom; track f) {
+      <p>{{f}}</p>
+    }
+    <p>　→ <b>{{shownTo}}</b></p>
+    @for (r of ngs; track $index) {
+      <p class="ng">できません：{{r.label}}</p>
+    }
+    @for (r of warns; track $index) {
+      <p class="warnt">注意：{{r.label}}</p>
+    }
+  </div>
+  @if (counts.length > 0) {
+    <div class="scroll">
+      <table class="rep">
+        <thead><tr><th>{{done ? '書き換えたところ' : '書き換えるところ'}}</th><th>行数</th></tr></thead>
+        <tbody>
+          @for (r of counts; track r.seq) {
+            <tr><td>{{r.label}}</td><td class="num">{{r.cnt | number}}</td></tr>
+          }
+          <tr><td><b>合計</b></td><td class="num"><b>{{total | number}}</b></td></tr>
+        </tbody>
+      </table>
+    </div>
+  }
+}
+@if (mode == 'file' && files.length > 0) {
+  <div class="scroll">
+    <table class="rep">
+      <thead><tr><th>行</th><th>今のコード</th><th>新しいコード</th><th>状態</th><th>行数</th><th>理由・注意</th></tr></thead>
+      <tbody>
+        @for (r of files; track r.no) {
+          <tr [class]="'st-' + r.state"><td class="num">{{r.no}}</td><td>{{r.from}}</td><td>{{r.to}}</td><td>{{stateName(r)}}</td><td class="num">{{r.cnt ? (r.cnt | number) : ''}}</td><td class="wrap">{{r.msg}}</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
