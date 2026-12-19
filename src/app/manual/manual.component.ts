@@ -18,14 +18,14 @@ interface ManualGroup { title: string; icon: string; dir: string; items: ManualI
 const GROUPS: ManualGroup[] = [
   {
     title: '業務マニュアル（Excel）', icon: 'menu_book', dir: '', items: [
-      { name: '受注', file: '【新システム】内勤業務マニュアル（受注）.xlsx' },
-      { name: '受注取込', file: '【新システム】内勤業務マニュアル（受注取込）.xlsx' },
-      { name: '出荷', file: '【新システム】内勤業務マニュアル（出荷）.xlsx' },
-      { name: '発注・仕入', file: '【新システム】内勤業務マニュアル（発注・仕入）.xlsx' },
-      { name: '請求・入金', file: '【新システム】内勤業務マニュアル（請求・入金）.xlsx' },
-      { name: '在庫', file: '【新システム】業務マニュアル（在庫）.xlsx' },
-      { name: 'マスタ', file: '【新システム】業務マニュアル（マスタ）.xlsx' },
-      { name: 'その他', file: '【新システム】業務マニュアル（その他）.xlsx' },
+      { name: '受注', file: '内勤業務マニュアル（受注）.xlsx' },
+      { name: '受注取込', file: '内勤業務マニュアル（受注取込）.xlsx' },
+      { name: '出荷', file: '内勤業務マニュアル（出荷）.xlsx' },
+      { name: '発注・仕入', file: '内勤業務マニュアル（発注・仕入）.xlsx' },
+      { name: '請求・入金', file: '内勤業務マニュアル（請求・入金）.xlsx' },
+      { name: '在庫', file: '業務マニュアル（在庫）.xlsx' },
+      { name: 'マスタ', file: '業務マニュアル（マスタ）.xlsx' },
+      { name: 'その他', file: '業務マニュアル（その他）.xlsx' },
     ]
   },
   {
