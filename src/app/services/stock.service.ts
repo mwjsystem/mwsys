@@ -575,7 +575,7 @@ export class StockService {
         aggregate { sum { suu }}}
       keepd:vjmeizai_aggregate(where:{_and:{id:{_eq:$id},gcode:{_eq:$gcode},scode:{_eq:$scode},spec:{_eq: "2"},trjyuden: {del: {_eq: false}}, _or:[{sday:{_gt:$today}}, {sday:{_is_null:true}}]}}) {
         aggregate { sum { suu }}}
-      hikat:vjmeizai_aggregate(where:{_and:{id:{_eq:$id},gcode:{_eq:$gcode},scode:{_eq:$scode},spec:{_in:["1","4","5"]},trjyuden: {del: {_eq: false}}, _or:[{sday:{_gt:$today}}, {sday:{_is_null:true}}]}}) {
+      hikat:vjmeizai_aggregate(where:{_and:{id:{_eq:$id},gcode:{_eq:$gcode},scode:{_eq:$scode},spec:{_in:["0","1","4","5"]},trjyuden: {del: {_eq: false}}, _or:[{sday:{_gt:$today}}, {sday:{_is_null:true}}]}}) {
         aggregate { sum { suu }}}
       kakod:vjmeizai_aggregate(where:{_and:{id:{_eq:$id},gcode:{_eq:$gcode},scode:{_eq:$scode},spec:{_in:["6","7"]},trjyuden: {del: {_eq: false}}, _or:[{sday:{_gt:$today}}, {sday:{_is_null:true}}]}}) {
         aggregate { sum { suu }}}
@@ -623,7 +623,7 @@ export class StockService {
           const kpchk = await keepPromise;
           // キープ済 = 倉庫でキープを確認して確保できた数（キープ表）。引当済 = それ以外の引当。
           // 加工依頼中 = 在庫種別が刺繍依頼〈6〉・プリント〈7〉の受注残（キープと同じく別枠で出す）
-          // （受注可能数 = 在庫 − 引当済 − キープ済 − 加工依頼中 は、引当〈引当区分 1,4,5〉＋キープ〈2〉＋加工〈6,7〉の合計を引いたもの）
+          // （受注可能数 = 在庫 − 引当済 − キープ済 − 加工依頼中 は、引当〈引当区分 0,1,4,5。要確認〈0〉も在庫引当と同じに数える〉＋キープ〈2〉＋加工〈6,7〉の合計を引いたもの）
           const alloc = (data.hikat.aggregate.sum.suu || 0) + (data.keepd.aggregate.sum.suu || 0);
           const kept = Math.min(kpchk, alloc);
           // console.log(this.usrsrv.getNextday(tdy), data);
