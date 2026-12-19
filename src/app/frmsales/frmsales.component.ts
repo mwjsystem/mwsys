@@ -33,6 +33,7 @@ import { JDST, shipNote } from './../frmship/ship-forms';
 import { ShipService } from './../frmship/ship.service';
 import { ClosedayService } from './../services/closeday.service';
 import { AutoOrders } from './../frmsupply/hatmei.service';
+import { taxIn } from './../frmrakuten/rakuten-parse';
 import { DenprintComponent, DenprintData } from './denprint.component';
 import { MoveSuggestService, MovesuggestComponent, MovesuggestData, MoveCandidate, ShortRow } from './movesuggest.component';
 import { MatToolbar } from '@angular/material/toolbar';
@@ -142,6 +143,12 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
   paid = false;
   /** 読み込んだときの売上日（締め日以前かの判定に使う） */
   private savedUday: string | null = null;
+  /** 読み込んだときの合計金額（代引金額が合計のままか、手で変えてあるかの判定に使う） */
+  private savedTotal = 0;
+  /** 代引金額の自動編集: 前に見たときの合計・配送方法・明細（変わったかどうかの判定に使う） */
+  private dbk = { total: 0, hcode: '', sig: '' };
+  /** 伝票の切り替え中（この間は代引金額の自動編集をしない） */
+  private dbkBusy = false;
   /** 顧客マスタの新規登録の知らせ（No.27） */
   private memberCh?: BroadcastChannel;
 
@@ -240,6 +247,8 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
       bkcode: new FormControl(''),
       mtbl: this.rows
     });
+    this.ctl.total.valueChanges.subscribe(() => this.syncDaibiki());
+    this.ctl.hcode.valueChanges.subscribe(() => this.syncDaibiki());
     this.bnssrv.getBuntype();
     this.bnssrv.getBunsho();
     this.okrsrv.getHaisou();
@@ -342,6 +351,89 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
       }
     } else {
       this.hktval = [];
+    }
+  }
+
+  /** 合計金額に関わる明細の内容。読み込み後の再計算（端数など）と、明細を変えたことを区別する */
+  private meiSig(): string {
+    return (this.frmArr.getRawValue() as Record<string, unknown>[])
+      .map(r => [r['gcode'], r['suu'], r['tanka'], r['mtax'], r['taxrate']].map(v => v ?? '').join('|')).join('\n');
+  }
+
+  /** 代引金額と代引消費税を入れる。合計金額と同じなら伝票の消費税、違う額なら税込金額から計算する */
+  private putDaibiki(v: number): void {
+    const n = (f: JyudenField) => Number(this.ctl[f].value) || 0;
+    const rate = n('total8') > 0 && n('total10') == 0 ? 8 : 10;
+    this.ctl.daibiki.setValue(v);
+    this.ctl.daibzei.setValue(v == n('total') ? n('taxtotal') : taxIn(v, rate));
+  }
+
+  /** 伝票を編集できるようにしたとき、代引金額の自動編集を始める。total は代引金額と比べる元の合計金額 */
+  private startDaibiki(total: number): void {
+    this.dbkBusy = false;
+    this.dbk = { total, hcode: this.ctl.hcode.value ?? '', sig: this.meiSig() };
+    this.syncDaibiki();
+  }
+
+  /**
+   * 代引の配送方法の伝票は、代引金額に合計金額を入れる（登録・変更中だけ。手で上書きできる）。
+   * 明細の変更などで合計金額が変わったら入れ直し、その前の代引金額が合計金額と違っていた（手で変えてあった）ときは知らせる。
+   * 代引でない配送方法に変えたら空にする。返品と、入金済・締め日以前（代引金額を変えられない）の伝票では何もしない
+   */
+  private syncDaibiki(): void {
+    if (this.dbkBusy || (this.mode != 1 && this.mode != 2) || this.henpin || this.ctl.daibiki.disabled) {
+      return;
+    }
+    const prev = this.dbk;
+    const total = Math.max(0, Number(this.ctl.total.value) || 0);
+    const hcode: string = this.ctl.hcode.value ?? '';
+    const cur = this.usrsrv.convNumber(this.ctl.daibiki.value ?? 0) || 0;
+    const custom = cur > 0 && cur != prev.total;
+    if (total == prev.total && hcode == prev.hcode && cur > 0) {
+      return;
+    }
+    const sig = total == prev.total ? prev.sig : this.meiSig();
+    this.dbk = { total, hcode, sig };
+    if (!this.okrsrv.isDaibiki(hcode)) {
+      // 代引から代引でない配送方法に変えた
+      if (hcode != prev.hcode && this.okrsrv.isDaibiki(prev.hcode) && cur > 0) {
+        this.ctl.daibiki.setValue(null);
+        this.ctl.daibzei.setValue(null);
+        if (custom) {
+          this.usrsrv.toastWar('代引でない配送方法に変えたので、代引金額（' + cur.toLocaleString() + '円）を空にしました');
+        }
+      }
+      return;
+    }
+    if (cur == 0) {
+      if (total > 0) {
+        this.putDaibiki(total);
+      }
+    } else if (total != prev.total && !(custom && sig == prev.sig)) {
+      // 明細は同じで端数などの再計算だけのときは、手で変えた代引金額を残す
+      this.putDaibiki(total);
+      if (custom && cur != total) {
+        this.usrsrv.toastWar('合計金額が変わったので、代引金額を合計金額に直しました。元の代引金額は ' + cur.toLocaleString()
+          + '円で、合計金額と違っていました。必要なら「追加情報」の代引金額を入れ直してください');
+      }
+    }
+  }
+
+  /** 代引金額を手で変えた。空（0）にしたら、代引の配送方法なら合計金額に戻す */
+  changeDaibiki(): void {
+    const s = String(this.ctl.daibiki.value ?? '').normalize('NFKC').replace(/[,円¥\\\s]/g, '');
+    if (s != '' && !/^\d+$/.test(s)) {
+      this.usrsrv.toastWar('代引金額は数字で入れてください');
+    }
+    const v = /^\d+$/.test(s) ? Number(s) : 0;
+    const total = Math.max(0, Number(this.ctl.total.value) || 0);
+    if (v > 0) {
+      this.putDaibiki(v);
+    } else if (this.okrsrv.isDaibiki(this.ctl.hcode.value) && !this.henpin && total > 0) {
+      this.putDaibiki(total);
+    } else {
+      this.ctl.daibiki.setValue(null);
+      this.ctl.daibzei.setValue(null);
     }
   }
 
@@ -674,6 +766,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
               }
             });
             this.savedUday = (jyuden.uday as unknown as string | null) ?? null;
+            this.savedTotal = Number(jyuden.total) || 0;
             this.getMember(jyuden.mcode, false);
             if (jyuden.del == true) {
               this.mode = 4;
@@ -970,6 +1063,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
     // 照会していた伝票の読み込み・顧客の読み込みが後から届いて、新規の画面に書き戻さないようにする
     this.jyudenSub?.unsubscribe();
     this.memberSub?.unsubscribe();
+    this.dbkBusy = true;
     this.mode = 1;
     this.form.reset();
     this.jmisrv.denno = 0;
@@ -997,6 +1091,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
 	this.jmisrv.isSaving = false;
     this.refresh();
     this.jmeitbl().addRows(1);
+    this.startDaibiki(0);
   }
 
   /**
@@ -1010,6 +1105,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
       return;
     }
     this.jyudenSub?.unsubscribe();
+    this.dbkBusy = true;
     this.mode = 1;
     this.jmisrv.denno = 0;
     this.idenno = null;
@@ -1033,6 +1129,7 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
       yday: this.usrsrv.getNextday(new Date()),
       sday: null, uday: null, nday: null, hday: null, okurino: null, cusden: null, dokono: null
     });
+    this.startDaibiki(this.savedTotal);
     const tbl = this.jmeitbl();
     this.frmArr.controls.forEach((c, i) => {
       c.patchValue({ spec: null, spdet: null, sday: null });
@@ -1054,9 +1151,11 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
       this.usrsrv.toastWar('受注伝票' + this.jmisrv.denno + 'は請求済（請求伝票' + this.idenno + '）のため編集できません');
       return;
     }
+    this.dbkBusy = true;
     this.mode = 2;
 	this.jmisrv.isSaving = false;
     this.refresh();
+    this.startDaibiki(this.savedTotal);
     if (this.jmisrv.meiLock) {
       this.usrsrv.toastInf(this.jmisrv.meiLock + 'の伝票です。金額に関わる項目（明細の品番・数量・単価、行の追加・削除など）は変えられません');
     }

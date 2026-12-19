@@ -509,8 +509,9 @@
         <input matInput formControlName="ryoate">
       </mat-form-field>
       <mat-form-field>
-        <mat-label>代引税込額</mat-label>
-        <input matInput formControlName="daibiki">
+        <mat-label>代引金額（税込）</mat-label>
+        <input matInput formControlName="daibiki" inputmode="numeric" (change)="changeDaibiki()"
+          matTooltip="代引の配送方法のとき、合計金額が自動で入ります（上書きできます）。送り状の代引金額になります">
       </mat-form-field>
       <mat-form-field>
         <mat-label>代引消費税</mat-label>

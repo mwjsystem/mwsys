@@ -163,6 +163,12 @@ export class OkuriService {
     return ret;
   }
 
+  /** 代引の配送方法か（配送方法マスタの「代引」、または名前に「代」がある配送方法〈同梱代・此代シ佐・福山代など、マスタの代引が空のもの〉） */
+  isDaibiki(hcode: string | null | undefined): boolean {
+    const h = hcode ? this.hokuri.find(e => e.code == hcode) : undefined;
+    return !!h && (!!String(h.daibiki ?? '').trim() || /代/.test(h.name ?? ''));
+  }
+
   async setOkurino(hcode: string): Promise<string> {
     const type: string = 'sagawa_' + this.getHinfo(hcode).code;
     const okrno: number[] = await this.getNumber(type, 1);

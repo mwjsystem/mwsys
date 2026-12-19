@@ -87,7 +87,7 @@
 | 5a | 商品マスタの差分（まず確認 → 更新）。伝票の明細は品番が msgoods にないと入らない（外部キー）ので、伝票より先に | `psql -X -v schema=test -v comp=1 -v dry=1 -f 04_goods.sql` → `psql -X -v schema=test -v comp=1 -f 04_goods.sql` | |
 | 5a' | 顧客マスタの洗い替え（1 回目）。受注伝票は顧客が msmember にないと入らない（外部キー）ので、伝票より先に | `psql -X -v schema=test -v comp=1 -f 03_member.sql` | |
 | 5b | CSV を入れる（伝票） | `.\load.ps1 -CsvDir C:\temp\<日付> -Schema test -Comp 1 -Only trchoden,trgtana1,trhatden,trhatmei,trhgnden,trjyuden,trjyumei1,trjyumei2,trjyumei3,trsiiden,trsiimei,trmovsub,trmovden,trtenden,trzaiko1,trzaiko2,trzaiko3,trseikyu,trnyuden,trnyusub` | |
-| 6 | 請求・入金の付け直し・受注明細の USD 原価を円に | `psql -X -v schema=test -v comp=1 -f 02_after_load.sql` | |
+| 6 | 請求・入金の付け直し・受注明細の USD 原価を円に・代引の伝票の代引金額に合計金額を入れる | `psql -X -v schema=test -v comp=1 -f 02_after_load.sql` | |
 | 7 | 顧客マスタの洗い替え（2 回目。入れた受注伝票から補完） | `psql -X -v schema=test -v comp=1 -f 03_member.sql` | |
 | 8・9 | （5a に移した） | | |
 | 10 | 採番・受注明細の構成品・件数の確認 | `psql -X -v schema=test -v comp=1 -f 05_finish.sql` | |

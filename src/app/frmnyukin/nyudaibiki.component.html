@@ -15,8 +15,9 @@
     </label>
     @if (fileName) {<span>{{fileName}}</span>}
   </div>
-  <div class="sub">お問い合せNo. と受注の送り状番号を突き合わせ、代引金が入金残と同じものに印を付けます。入金伝票は「入金方法：佐川代引銀、入金日：振込日」で作ります。
-    金額が違うものも、印を付ければ代引金で入金伝票を作ります。</div>
+  <div class="sub">お問い合せNo. と受注の送り状番号を突き合わせ、代引金が受注の代引金額（空なら入金残）と同じものに印を付けます。入金伝票は「入金方法：佐川代引銀、入金日：振込日」で作ります。
+    代引金額が受注の入金残と違うときは、入金伝票に差額の明細を足して残を 0 にします（代引金が多いとき：出金額、少ないとき：調整額）。
+    掛売・一部入金あり・金額が違うものは、確かめてから印を付けてください。金額が違うもの・一部入金ありは、代引金だけの入金になります。</div>
 
   @if (error) {<div class="err">{{error}}</div>}
   @if (message) {<div class="msg">{{message}}</div>}
@@ -30,7 +31,7 @@
     </div>
     <table class="tbl">
       <thead>
-        <tr><th></th><th>お問い合せNo.</th><th>発送日</th><th>振込日</th><th class="num">代引金</th><th class="num">手数料</th><th>受注伝票</th><th>請求先</th><th class="num">入金残</th><th>照合</th></tr>
+        <tr><th></th><th>お問い合せNo.</th><th>発送日</th><th>振込日</th><th class="num">代引金</th><th class="num">手数料</th><th>受注伝票</th><th>請求先</th><th class="num">代引金額</th><th class="num">入金残</th><th class="num">差額</th><th>照合</th></tr>
       </thead>
       <tbody>
         @for (r of rows; track r.ref) {
@@ -43,8 +44,10 @@
             <td class="num">{{r.fee | number}}</td>
             <td>@if (r.order) {<a href="javascript:void(0)" (click)="usrsrv.openMst('frmsales', '' + r.order.denno)">{{r.order.denno}}</a>}</td>
             <td>@if (r.order) {<span>{{r.order.scde}} {{name(r.order.scde)}}</span>}</td>
+            <td class="num">{{r.order?.daibiki || '' | number}}</td>
             <td class="num">{{r.order?.nyuzan ?? '' | number}}</td>
-            <td [class.ok]="r.state == 'ok'" [class.ng]="r.state == 'diff' || r.state == 'none'">{{STATE[r.state]}}</td>
+            <td class="num">{{sagaku(r) || '' | number}}</td>
+            <td [class.ok]="r.state == 'ok' || r.state == 'sagaku'" [class.ng]="r.state == 'diff' || r.state == 'none' || r.state == 'kake' || r.state == 'part'">{{STATE[r.state]}}</td>
           </tr>
         }
       </tbody>

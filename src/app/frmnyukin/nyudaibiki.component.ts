@@ -23,7 +23,7 @@ interface DaiRow {
   fee: number;
   order: NyuOrder | null;
   /** 照合の結果 */
-  state: 'ok' | 'diff' | 'paid' | 'none' | 'done';
+  state: 'ok' | 'sagaku' | 'kake' | 'part' | 'diff' | 'paid' | 'none' | 'done';
   ref: string;
   on: boolean;
 }
@@ -31,7 +31,9 @@ interface DaiRow {
 /**
  * 佐川代引消込（売上入金 → 佐川代引消込）。佐川の e-コレクトの明細の CSV（お問い合せNo.・代引金・振込日付）を読み、
  * 送り状番号が同じ受注に入金伝票（入金方法: 佐川代引銀、入金日: 振込日）を作る。
- * 金額が入金残と違うもの・入金済のもの・送り状番号が見つからないものは印を付けずに知らせる。
+ * 代引金は受注の代引金額（空なら入金残）と突き合わせる。代引金額が受注の合計金額と違う伝票（2 つの受注をまとめた代引など）は、
+ * 入金伝票に差額の明細を足して、その受注の残が 0 になるようにする。
+ * 代引金額と違うもの・掛売・一部入金のあるもの・入金済のもの・送り状番号が見つからないものは印を付けずに知らせる。
  * 備考に「佐川代引 お問い合せNo.」を入れ、二重に取り込まない
  */
 @Component({
@@ -56,7 +58,7 @@ export class NyudaibikiComponent {
   error = '';
 
   readonly STATE: Record<DaiRow['state'], string> = {
-    ok: '一致', diff: '金額が違う', paid: '入金済', none: '送り状番号が見つからない', done: '取込済'
+    ok: '一致', sagaku: '一致（差額の明細を足す）', kake: '掛売の受注', part: '一部入金あり', diff: '金額が違う', paid: '入金済', none: '送り状番号が見つからない', done: '取込済'
   };
 
   constructor() {
@@ -70,6 +72,19 @@ export class NyudaibikiComponent {
 
   count(s: DaiRow['state']): number {
     return this.rows.filter(r => r.state == s).length;
+  }
+
+  /** 受注の代引金額（空なら入金残） */
+  expected(r: DaiRow): number | null {
+    return r.order ? r.order.daibiki || r.order.nyuzan : null;
+  }
+
+  /**
+   * 差額（代引金 − 入金残）。代引金が受注の代引金額と同じで、入金残と違うときだけ、入金伝票に差額の明細を足す。
+   * 代引金額と違うもの・一部入金のあるものは理由が分からないので足さない（代引金だけの入金になり、残が出る）
+   */
+  sagaku(r: DaiRow): number {
+    return r.order && (r.state == 'sagaku' || (r.state == 'kake' && this.expected(r) == r.amount)) ? r.amount - r.order.nyuzan : 0;
   }
 
   get selected(): DaiRow[] {
@@ -143,16 +158,24 @@ export class NyudaibikiComponent {
           r.state = 'none';
         } else if (o.nyuzan <= 0) {
           r.state = 'paid';
-        } else if (o.nyuzan != r.amount) {
+        } else if (this.expected(r) != r.amount) {
           r.state = 'diff';
-        } else {
+        } else if (o.torikbn && o.nyuzan != r.amount) {
+          r.state = 'kake';
+        } else if (o.nyuzan == r.amount) {
           r.state = 'ok';
+          r.on = true;
+        } else if (o.nyuzan != o.total) {
+          r.state = 'part';
+        } else {
+          r.state = 'sagaku';
           r.on = true;
         }
       }
       this.members = await this.nyusrv.members(orders.map(o => o.scde || o.mcode));
       this.rows = rows;
-      this.message = rows.length + ' 件を読みました（一致 ' + this.count('ok') + '・金額が違う ' + this.count('diff') + '・入金済 ' + this.count('paid')
+      this.message = rows.length + ' 件を読みました（一致 ' + this.count('ok') + '・差額の明細を足す ' + this.count('sagaku') + '・掛売 ' + this.count('kake')
+        + '・一部入金あり ' + this.count('part') + '・金額が違う ' + this.count('diff') + '・入金済 ' + this.count('paid')
         + '・見つからない ' + this.count('none') + '・取込済 ' + this.count('done') + '）。一致したものに印を付けています';
     } catch (e) {
       this.error = '読めませんでした：' + (e as Error).message;
@@ -184,6 +207,11 @@ export class NyudaibikiComponent {
         const o = r.order!;
         const s = this.nyusrv.simple(0, r.day, o.scde || o.mcode, PTYPE.SAGAWA, r.amount, r.ref, { jdenno: o.denno });
         s.lines[0].mmemo = '発送 ' + r.sday;
+        // 差額の明細: 代引金が多いときは出金額（残が増える）、少ないときは調整額（残が減る）。どちらも、この受注の残は 0 になる
+        const d = this.sagaku(r);
+        if (d != 0) {
+          s.lines.push({ line: 2, ptype: PTYPE.SAGAWA, nmoney: 0, smoney: Math.max(d, 0), tmoney: Math.max(-d, 0), mmemo: '差額（代引 ' + r.amount.toLocaleString() + '・残 ' + o.nyuzan.toLocaleString() + '）' });
+        }
         return s;
       });
       const dennos = await this.nyusrv.createMany(slips);

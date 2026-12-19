@@ -19,6 +19,7 @@
 --          それでも複数残るときは 1 伝票にまとめる（番号は最小、金額は合計。東海堂の 491002「注文なし顧客統合用」で起きる）
 --        ・作成日時等は NULL（= 現行システムから移行）。操作記録（tropelog）は残さない
 --   3a. 受注伝票の伝票区分（返品）を jdstatus から denku に移し、ステータスを付け直す（20261028_jyuden_ship.sql を適用済みのこと）
+--   3d. 代引の受注伝票の代引金額（daibiki）に合計金額を入れる
 --   3c. 受注明細の原価（USD の商品）を受注日のレート（msrate）で円にする（db/20261209_msrate.sql を適用済みのこと）
 --   3. 受注伝票 idenno（計上先の請求伝票）
 --        ・都度請求・売上日なし → NULL
@@ -170,6 +171,19 @@ BEGIN
 END
 $$;
 
+-- 3d. 代引の受注伝票の代引金額・代引消費税に、合計金額・消費税を入れる（2026-12-19。現行には代引金額の項目が無い）
+--     代引 = 配送方法マスタの代引が空でない、または名前に「代」がある配送方法（同梱代・福山代など）。画面（okuri.service の isDaibiki）と同じ
+--     409150・405482 は、現行の fmemo3 に入れてある金額（合計と違う、お客様からの回収額）を jyuden_*.sql が出しているので、入っていればそのまま残す
+--     返品（denku 2）と合計 0 円は入れない。何度流してもよい
+UPDATE trjyuden j
+   SET daibiki = j.total, daibzei = coalesce(j.taxtotal, 0)
+  FROM mshokuri h
+ WHERE j.id = :comp AND h.id = j.id AND trim(h.code::text) = trim(j.hcode::text)
+   AND (nullif(trim(h.daibiki::text), '') IS NOT NULL OR h.name LIKE '%代%')
+   AND coalesce(j.denku, 0) <> 2
+   AND coalesce(j.daibiki, 0) = 0
+   AND coalesce(j.total, 0) > 0;
+
 -- 3. 受注伝票 idenno
 UPDATE trjyuden SET idenno = NULL
  WHERE id = :comp AND idenno IS NOT NULL AND (torikbn IS NOT TRUE OR uday IS NULL);
@@ -260,6 +274,9 @@ UNION ALL SELECT '採番 idenno', string_agg(curnum::text, ', ') FROM trnumber W
 UNION ALL SELECT '受注明細 USD の商品の行 / 円にした日時', (SELECT count(*) FROM trjyumei WHERE id = :comp AND currency = 'USD')::text
        || ' / ' || coalesce((SELECT done_at::text || '（' || n || ' 行）' FROM mig_genka_done WHERE id = :comp), '-')
 UNION ALL SELECT '為替レート（msrate）USD の行 / 期間', count(*)::text || ' / ' || coalesce(min(day)::text || ' ～ ' || max(day)::text, '-') FROM msrate WHERE id = :comp AND currency = 'USD'
+UNION ALL SELECT '受注 代引金額あり / うち合計金額と違う（409150・405482 のはず）', count(*)::text || ' / ' || count(*) FILTER (WHERE daibiki <> total)::text
+       || coalesce('（' || string_agg(DISTINCT trim(mcode), ', ') FILTER (WHERE daibiki <> total) || '）', '')
+  FROM trjyuden WHERE id = :comp AND daibiki > 0
 UNION ALL SELECT '受注 納品書タイプが帳票タイプマスタに無い（値:件数）', coalesce(string_agg(b || ':' || n, ', '), 'なし')
   FROM (SELECT coalesce(j.buntype, '(空)') AS b, count(*) AS n FROM trjyuden j
          WHERE j.id = :comp AND NOT EXISTS (SELECT 1 FROM msbuntype m WHERE m.id = j.id AND m.code = j.buntype)
