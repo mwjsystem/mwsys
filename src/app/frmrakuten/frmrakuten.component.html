@@ -21,6 +21,8 @@
       }
     </mat-select>
   </mat-form-field>
+  <label title="受注伝票の出荷日と売上日に入れます。入金予定日も、この日から計算して入れます">出荷日 <input type="date" [ngModel]="sday" (ngModelChange)="setSday($event)" [disabled]="busy"></label>
+  <label>出荷予定日 <input type="date" [ngModel]="yday" (ngModelChange)="setYday($event)" [disabled]="busy"></label>
   <button mat-flat-button color="accent" type="button" (click)="register()" [disabled]="busy || targetCount == 0">
     <mat-icon>save</mat-icon>登録（{{targetCount}} 件）
   </button>

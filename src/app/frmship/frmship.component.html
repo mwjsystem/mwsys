@@ -171,6 +171,17 @@
           <th mat-header-cell *matHeaderCellDef class="i_num">合計</th>
           <td mat-cell *matCellDef="let row" class="i_num">{{row.total | number}}</td>
         </ng-container>
+        <ng-container matColumnDef="daibiki">
+          <th mat-header-cell *matHeaderCellDef class="i_num">代引金額</th>
+          <!-- 送り状の代引金額（受注伝票の代引税込額）。2 つの受注をまとめて送るときに、合計した金額を入れる -->
+          <td mat-cell *matCellDef="let row" class="i_num">
+            @if (isDaibiki(row)) {
+              <input #dbk type="text" inputmode="numeric" style="width: 6em; text-align: right;" [value]="row.daibiki > 0 ? row.daibiki : ''"
+                placeholder="未入力" (change)="changeDaibiki(row, dbk)" [disabled]="busy"
+                title="送り状に出す代引金額（税込）。2 つの受注をまとめて送るときは、合計した金額を入れます。受注伝票の代引税込額に保存し、代引消費税も計算して入れます">
+            }
+          </td>
+        </ng-container>
         <ng-container matColumnDef="okurino">
           <th mat-header-cell *matHeaderCellDef>送り状番号</th>
           <td mat-cell *matCellDef="let row">{{row.okurino}}</td>

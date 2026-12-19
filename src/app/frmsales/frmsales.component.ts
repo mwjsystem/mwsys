@@ -163,6 +163,17 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
   /** 出荷日・売上日に締め日以前の日付を入れられないようにする */
   private closedValidator = (c: AbstractControl): ValidationErrors | null =>
     c.dirty && c.value && this.closesrv.isClosed(c.value) ? { closed: this.closesrv.closeday } : null;
+  /**
+   * タブを閉じる・読み直すときの確認。現行システムと同じく、照会のまま（変更なし）でも伝票を開いていれば出す。
+   * 画面の中の移動（メニューなど）は今までどおり、変更があるときだけ確かめる（BeforeunloadGuard）
+   */
+  override beforeUnload(e: Event): void {
+    if (this.jmisrv.denno > 0 || this.shouldConfirmOnBeforeunload()) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+  }
+
   constructor() {
     super();
     const title = this.title;

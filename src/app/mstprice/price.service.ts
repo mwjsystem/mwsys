@@ -31,6 +31,9 @@ export interface KakeGoods {
   jan: string; send: string; tkbn: string; tanka: Tanka | null; sptanka: number | null;
 }
 
+/** 営業原価の更新で読む 1 商品（ドル建ての原価で、今の単価の行） */
+export interface CostGoods { gcode: string; code: string; gtext: string; vcode: string; tkbn: string; day: string; cost: number; genka: number }
+
 /** 顧客（掛率表で顧客を指定したとき） */
 export interface KakeMember { mcode: string; name: string; tankakbn: string; sptnkbn: string }
 
@@ -115,6 +118,62 @@ export class PriceService {
         throw new Error((done ? done + ' 商品まで書きました。' : '') + ((res.error as Error | undefined)?.message ?? '書けませんでした'));
       }
       done += part.length;
+      progress?.(done);
+    }
+    return done;
+  }
+
+  /** 原価通貨がドルの商品と、基準日の単価の行（基準日以前で一番新しい行）の営業原価・仕入原価 */
+  async usdGoods(day: string): Promise<CostGoods[]> {
+    const Get = gql`
+      query cost_goods($id: smallint!, $day: date!) {
+        msgoods(where: {id: {_eq: $id}, msgtankas: {currency: {_eq: "USD"}}}, order_by: {gcode: asc}) {
+          gcode code gtext tkbn
+          msggroup { vcode }
+          msgtankas(where: {day: {_lte: $day}}, order_by: {day: desc}, limit: 1) { day cost genka currency }
+        }
+      }`;
+    type Row = {
+      gcode: string; code: string; gtext: string | null; tkbn: string | null; msggroup: { vcode: string | null } | null;
+      msgtankas: { day: string; cost: number | null; genka: number | null; currency: string | null }[];
+    };
+    const res = await firstValueFrom(this.apollo.query<{ msgoods: Row[] }>({
+      query: Get, fetchPolicy: 'network-only', variables: { id: this.usrsrv.compid, day }
+    }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('商品マスタを読めませんでした');
+    }
+    return res.data.msgoods.filter(g => (g.msgtankas[0]?.currency ?? '').trim() == 'USD').map(g => ({
+      gcode: g.gcode, code: g.code, gtext: g.gtext ?? '', vcode: g.msggroup?.vcode ?? '', tkbn: (g.tkbn ?? '').trim(),
+      day: String(g.msgtankas[0].day).slice(0, 10), cost: num(g.msgtankas[0].cost), genka: num(g.msgtankas[0].genka)
+    }));
+  }
+
+  /**
+   * 営業原価を書き換える（その単価の行だけ。ほかの単価・仕入原価・有効開始日は変えない）。
+   * 操作ログの記録者になるよう、商品グループの更新者も書く。300 商品ずつ 1 トランザクション
+   */
+  async saveCosts(rows: { gcode: string; code: string; day: string; cost: number }[], progress?: (done: number) => void): Promise<number> {
+    const id = this.usrsrv.compid;
+    const by = this.usrsrv.staff?.code ?? '';
+    const Save = gql`
+      mutation save_costs($codes: [String!]!, $id: smallint!, $grp: msggroup_set_input!, $upd: [msgtanka_updates!]!) {
+        update_msggroup(where: {id: {_eq: $id}, code: {_in: $codes}}, _set: $grp) { affected_rows }
+        update_msgtanka_many(updates: $upd) { affected_rows }
+      }`;
+    let done = 0;
+    for (let i = 0; i < rows.length; i += 300) {
+      const part = rows.slice(i, i + 300);
+      const res = await firstValueFrom(this.apollo.mutate<{ update_msgtanka_many: { affected_rows: number }[] }>({
+        mutation: Save, variables: {
+          id, codes: [...new Set(part.map(r => r.code))], grp: { updated_by: by, updated_at: new Date() },
+          upd: part.map(r => ({ where: { id: { _eq: id }, gcode: { _eq: r.gcode }, day: { _eq: r.day } }, _set: { cost: r.cost } }))
+        }
+      }));
+      if (res.error || !res.data) {
+        throw new Error((done ? done + ' 商品まで書きました。' : '') + ((res.error as Error | undefined)?.message ?? '書けませんでした'));
+      }
+      done += res.data.update_msgtanka_many.reduce((s, e) => s + e.affected_rows, 0);
       progress?.(done);
     }
     return done;

@@ -1,7 +1,6 @@
-import { Component, OnInit, ElementRef, ChangeDetectionStrategy, ChangeDetectorRef, input, viewChild, viewChildren, inject } from '@angular/core';
+import { Component, OnInit, ElementRef, ChangeDetectionStrategy, ChangeDetectorRef, input, viewChildren, inject } from '@angular/core';
 import { FormBuilder, FormGroup, FormControl, Validators, FormArray, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { MatTableDataSource, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow } from '@angular/material/table';
-import { MatPaginator } from '@angular/material/paginator';
 import { MatDialog, MatDialogConfig } from "@angular/material/dialog";
 import { HmeihelpComponent } from './../share/hmeihelp/hmeihelp.component';
 import { UserService } from './../services/user.service';
@@ -25,7 +24,7 @@ import { objectToArray } from '../core/form-helpers';
     templateUrl: './simeitbl.component.html',
     styleUrls: ['./../tbl.component.scss'],
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [FormsModule, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatIconButton, MatPrefix, MatIcon, MatCellDef, MatCell, MatFormField, MatInput, MatSuffix, NuminputDirective, MatSelect, MatOption, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatPaginator, DecimalPipe]
+    imports: [FormsModule, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatIconButton, MatPrefix, MatIcon, MatCellDef, MatCell, MatFormField, MatInput, MatSuffix, NuminputDirective, MatSelect, MatOption, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, DecimalPipe]
 })
 export class SimeitblComponent implements OnInit {
   private cdRef = inject(ChangeDetectorRef);
@@ -39,7 +38,6 @@ export class SimeitblComponent implements OnInit {
   strsrv = inject(StoreService);
 
   readonly parentForm = input.required<FormGroup>();
-  readonly paginator = viewChild(MatPaginator);
   readonly gcdInps = viewChildren<ElementRef>('gcdInputs');
   private el!: HTMLInputElement;
   dataSource = new MatTableDataSource();
@@ -121,7 +119,6 @@ export class SimeitblComponent implements OnInit {
   }
 
   refresh(): void {
-    this.dataSource.paginator = this.paginator() ?? null;
     this.dataSource.data = this.frmArr.controls;
   }
 
@@ -190,12 +187,7 @@ export class SimeitblComponent implements OnInit {
     this.usrsrv.toastInf('クリップボードにコピーしました');
   }
   getIdx(index: number) {
-    const paginator = this.paginator() ?? null;
-    if (paginator) {
-      return index + paginator.pageSize * paginator.pageIndex;
-    } else {
-      return index;
-    }
+    return index;
   }
   getSiimei(dno: number) {
     let siimei: SiimeiInput[] = [];

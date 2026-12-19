@@ -19,7 +19,7 @@ const AMZ_BUNTYPE = 10;
 const AMZ_MTAX = '0';
 const KEY_DENNO = 'jdenno';
 
-interface MemberRow { mcode: string; sei: string | null; tcode: string | null; tcode1: string | null; daibunrui: string | null; chubunrui: string | null; pcode: string | null; torikbn: boolean | null }
+interface MemberRow { mcode: string; sei: string | null; tcode: string | null; tcode1: string | null; daibunrui: string | null; chubunrui: string | null; pcode: string | null; torikbn: boolean | null; sime: number | null; site: string | null; inday: number | null }
 interface MadrRow { eda: number; nmemo: string | null; adrname: string | null }
 interface GoodsRow { gcode: string; gtext: string | null; jan: string | null; msgtankas: { tanka3: number | null; genka: number | null; taxrate: string | null }[] }
 
@@ -55,7 +55,7 @@ export class AmazonService {
   async resolve(orders: AmzOrder[], today: string): Promise<void> {
     const Get = gql`
       query get_amz_master($id: smallint!, $mcode: String!, $jans: [String!]!, $pos: [String!]!, $day: date!) {
-        msmember_by_pk(id: $id, mcode: $mcode) { mcode sei tcode tcode1 daibunrui chubunrui pcode torikbn }
+        msmember_by_pk(id: $id, mcode: $mcode) { mcode sei tcode tcode1 daibunrui chubunrui pcode torikbn sime site inday }
         msmadr(where: {id: {_eq: $id}, mcode: {_eq: $mcode}, _or: [{del: {_is_null: true}}, {del: {_eq: false}}]}, order_by: {eda: asc}) { eda nmemo adrname }
         msgoods(where: {id: {_eq: $id}, jan: {_in: $jans}}, order_by: {gcode: asc}) {
           gcode gtext jan
@@ -115,8 +115,8 @@ export class AmazonService {
     }
   }
 
-  /** 1 件（1 PO）を登録する。結果の文字列を返す */
-  async register(o: AmzOrder, today: string): Promise<string> {
+  /** 1 件（1 PO）を登録する。sday・yday は画面で指定した出荷日・出荷予定日（売上日は出荷日と同じ）。結果の文字列を返す */
+  async register(o: AmzOrder, today: string, sday: string, yday: string): Promise<string> {
     const m = this.member;
     if (!m || o.err || o.nadr == null) {
       throw new Error(o.err || '納品先が決まっていません');
@@ -173,11 +173,13 @@ export class AmazonService {
     }
 
     const window = o.from ? '着荷ウィンドウ ' + o.from.replace(/-/g, '/') + (o.to && o.to != o.from ? '～' + o.to.replace(/-/g, '/') : '') : '';
+    const nday = await this.defsrv.nday(sday, m);
+    // 配送希望日は入れない（着荷ウィンドウは伝票備考に残す）
     const jyuden = {
-      id, denno, day: today, hday: o.from, mcode: AMAZON_MCODE, scde: AMAZON_MCODE, ncode: AMAZON_MCODE, nadr: o.nadr, scode: mei[0]?.scode ?? AMZ_SCODE,
+      id, denno, day: today, sday, uday: sday, nday, hday: null, mcode: AMAZON_MCODE, scde: AMAZON_MCODE, ncode: AMAZON_MCODE, nadr: o.nadr, scode: mei[0]?.scode ?? AMZ_SCODE,
       tcode: nz(m.tcode), tcode1: nz(m.tcode1), daibunrui: nz(m.daibunrui), chubunrui: nz(m.chubunrui),
       jcode: AMZ_JCODE, pcode: nz(m.pcode), bcode: null, bkcode: null, cusden: o.po,
-      skbn: SKBN_URIAGE, yday: this.defsrv.yday(), hcode: AMZ_HCODE, buntype,
+      skbn: SKBN_URIAGE, yday, hcode: AMZ_HCODE, buntype,
       dmemo: nz(['Amazon PO ' + o.po, o.centerName, window].filter(e => e).join(' ')),
       gtotalzn: gtotal, soryozn: 0, tesuzn: 0, nebikizn: 0, taxtotal, total: gtotal + taxtotal, total8, total10, genka,
       torikbn: !!m.torikbn, jdstatus: JDST.TOROKU, del: false,

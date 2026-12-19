@@ -4,6 +4,8 @@ import { Title } from '@angular/platform-browser';
 import { UserService } from './../services/user.service';
 import { StaffService } from './../services/staff.service';
 import { StoreService } from './../services/store.service';
+import { JyuDefaultService } from './../services/jyudefault.service';
+import { ClosedayService } from './../services/closeday.service';
 import { parseCsv } from './../frmocnk/ocnk-parse';
 import { RakutenService } from './rakuten.service';
 import { RakutenOrder, RakutenConv, lineMoney, orderTotal, parseRakuten } from './rakuten-parse';
@@ -35,6 +37,8 @@ export class FrmrakutenComponent implements OnInit {
   private usrsrv = inject(UserService);
   stfsrv = inject(StaffService);
   strsrv = inject(StoreService);
+  private defsrv = inject(JyuDefaultService);
+  private closesrv = inject(ClosedayService);
   private title = inject(Title);
   private cdRef = inject(ChangeDetectorRef);
 
@@ -47,6 +51,10 @@ export class FrmrakutenComponent implements OnInit {
   message = '';
   progress = '';
   private open = new Set<string>();
+  /** 出荷日（売上日も同じ日にする）・出荷予定日。初期値は翌営業日 */
+  sday = '';
+  yday = '';
+  private dayTouched = false;
 
   constructor() {
     this.title.setTitle('楽天受注取込(MWSystem)');
@@ -61,7 +69,39 @@ export class FrmrakutenComponent implements OnInit {
     if (this.stfsrv.tcds.some(e => e.value == code)) {
       this.tanto = code;
     }
+    await this.usrsrv.staffReady;
+    this.initDays();
     this.cdRef.detectChanges();
+  }
+
+  /** 出荷日・出荷予定日の初期値（手で変えたあとは、次のファイルを読んでもそのまま） */
+  private initDays() {
+    if (!this.dayTouched) {
+      this.sday = this.yday = this.defsrv.yday();
+    }
+  }
+
+  /** 出荷日を変えたら、同じ日だった出荷予定日も合わせる */
+  setSday(v: string) {
+    if (this.yday == this.sday) {
+      this.yday = v;
+    }
+    this.sday = v;
+    this.dayTouched = true;
+  }
+
+  setYday(v: string) {
+    this.yday = v;
+    this.dayTouched = true;
+  }
+
+  /** 出荷日・出荷予定日の誤り。無ければ空 */
+  private async dayError(): Promise<string> {
+    if (!this.sday || !this.yday) {
+      return '出荷日・出荷予定日を入れてください';
+    }
+    await this.closesrv.load();
+    return this.closesrv.isClosed(this.sday) ? '出荷日が締め日（' + this.closesrv.closeday + '）以前です' : '';
   }
 
   get envName(): string {
@@ -118,6 +158,7 @@ export class FrmrakutenComponent implements OnInit {
       }
       await this.srv.resolve(orders);
       this.orders = orders;
+      this.initDays();
       this.fileName = file.name;
     } catch (e) {
       this.error = 'CSV を読み込めませんでした：' + (e as Error).message;
@@ -156,7 +197,13 @@ export class FrmrakutenComponent implements OnInit {
       this.error = '担当者を選んでください';
       return;
     }
-    if (!confirm('接続先：' + this.envName + '\n\n楽天の受注 ' + list.length + ' 件を登録します。よろしいですか？')) {
+    const de = await this.dayError();
+    if (de) {
+      this.error = de;
+      this.cdRef.detectChanges();
+      return;
+    }
+    if (!confirm('接続先：' + this.envName + '\n\n楽天の受注 ' + list.length + ' 件を、出荷日 ' + this.sday + '・出荷予定日 ' + this.yday + ' で登録します。よろしいですか？')) {
       return;
     }
     this.busy = true;
@@ -167,7 +214,7 @@ export class FrmrakutenComponent implements OnInit {
       this.progress = '登録中 ' + (i + 1) + ' / ' + list.length + '  注文番号 ' + o.cusden;
       this.cdRef.detectChanges();
       try {
-        o.result = await this.srv.register(o, this.tanto);
+        o.result = await this.srv.register(o, this.tanto, this.sday, this.yday);
         if (o.result.startsWith('登録済')) {
           ok++;
         } else {

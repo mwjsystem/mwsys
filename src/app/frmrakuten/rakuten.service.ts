@@ -149,8 +149,8 @@ export class RakutenService {
     }
   }
 
-  /** 1 件（1 注文）を登録する。tanto は画面で選んだ担当者。結果の文字列を返す */
-  async register(o: RakutenOrder, tanto: string | null): Promise<string> {
+  /** 1 件（1 注文）を登録する。tanto は画面で選んだ担当者、sday・yday は画面で指定した出荷日・出荷予定日（売上日は出荷日と同じ）。結果の文字列を返す */
+  async register(o: RakutenOrder, tanto: string | null, sday: string, yday: string): Promise<string> {
     if (o.err || !o.day) {
       throw new Error(o.err || '受注日が不正です');
     }
@@ -264,12 +264,13 @@ export class RakutenService {
     const total = gtotalzn + soryozn + tesuzn + nebikizn + taxtotal;
     const buntype = await this.defsrv.buntype(RKT_BUNTYPE);
     const nmemo = [[o.day.replace(/-/g, '/'), o.time].filter(e => e).join(' '), o.okihai].filter(e => e).join(' ');
+    const nday = await this.defsrv.nday(sday, { torikbn: false });
     const jyuden = {
-      id, denno, day: o.day, mcode, scde: mcode, ncode: mcode, nadr, scode: mei[0].scode,
+      id, denno, day: o.day, sday, uday: sday, nday, mcode, scde: mcode, ncode: mcode, nadr, scode: mei[0].scode,
       tcode: nz(tanto), tcode1: RKT_TCODE1, daibunrui: RKT_DAIBUNRUI, chubunrui: RKT_CHUBUNRUI,
       jcode: RKT_JCODE, pcode: o.pcode, bcode: RKT_BCODE, bkcode: RKT_BKCODE,
       hcode: o.daibiki ? this.hcode.dai : this.hcode.moto,
-      skbn: SKBN_URIAGE, yday: this.defsrv.yday(), buntype,
+      skbn: SKBN_URIAGE, yday, buntype,
       nmemo: nz(nmemo), omemo: nz(o.okihai), cusden: o.cusden,
       gtotalzn, soryozn, tesuzn, nebikizn, taxtotal, total, total8, total10, genka,
       daibiki: o.daibiki ? total : 0, daibzei: o.daibiki ? taxIn(total, 10) : 0,

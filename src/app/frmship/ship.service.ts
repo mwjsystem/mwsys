@@ -2,6 +2,9 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import gql from 'graphql-tag';
 import { Apollo } from 'apollo-angular';
+import { ClosedayService } from './../services/closeday.service';
+import { JyumeiService } from './../frmsales/jyumei.service';
+import { taxIn } from './../frmrakuten/rakuten-parse';
 import { UserService } from './../services/user.service';
 import { BunruiService } from './../services/bunrui.service';
 import { OkuriService } from './../services/okuri.service';
@@ -35,6 +38,9 @@ export interface ShipRow {
   print_at: string | null;
   pick_at: string | null;
   total: number | null;
+  /** 代引金額（送り状に出す金額。空・0 は未入力） */
+  daibiki: number | null;
+  uday: string | null;
   denku: number | null;
   keep: string | null;
   /** 出荷指示書備考 */
@@ -158,6 +164,8 @@ export class ShipService {
   private spdfsrv = inject(ShipPdfService);
   private defsrv = inject(JyuDefaultService);
   private apollo = inject(Apollo);
+  private closesrv = inject(ClosedayService);
+  private jmisrv = inject(JyumeiService);
 
   /** 受注一覧（削除済を除く。出荷予定日・伝票番号の順） */
   async list(f: ShipFilter): Promise<ShipRow[]> {
@@ -182,7 +190,7 @@ export class ShipService {
     const GetList = gql`
       query get_shiplist($where: trjyuden_bool_exp!) {
         trjyuden(where: $where, order_by: [{sday: asc}, {denno: asc}]) {
-          denno mcode ncode nadr buntype sday hday hcode okurisuu okurino tcode jdstatus shipdir ship_at print_at pick_at total denku keep smemo
+          denno mcode ncode nadr buntype sday hday hcode okurisuu okurino tcode jdstatus shipdir ship_at print_at pick_at total daibiki uday denku keep smemo
         }
       }`;
     const { data } = await firstValueFrom(this.apollo.query<{ trjyuden: ShipRow[] }>({
@@ -238,6 +246,37 @@ export class ShipService {
       throw new Error(res.error.message);
     }
     return buntype;
+  }
+
+  /**
+   * 代引金額を変える（受注一覧から。2 つの受注をまとめて送るときに、合計した金額で送り状を作るため）。
+   * null は未入力に戻す。入金済・締め日以前の伝票は、受注伝票の画面と同じく変えられない
+   */
+  async setDaibiki(row: ShipRow, daibiki: number | null): Promise<void> {
+    await this.closesrv.load();
+    if (this.closesrv.isClosed(row.uday)) {
+      throw new Error('締め日（' + this.closesrv.closeday + '）以前の伝票です');
+    }
+    if (await this.jmisrv.isPaid(row.denno)) {
+      throw new Error('入金済の伝票です');
+    }
+    const Upd = gql`
+      mutation set_ship_daibiki($id: smallint!, $dno: Int!, $set: trjyuden_set_input!) {
+        update_trjyuden(where: {id: {_eq: $id}, denno: {_eq: $dno}}, _set: $set) { affected_rows }
+      }`;
+    const res = await firstValueFrom(this.apollo.mutate<{ update_trjyuden: { affected_rows: number } }>({
+      mutation: Upd,
+      variables: {
+        id: this.usrsrv.compid, dno: row.denno,
+        set: { daibiki: daibiki ?? 0, daibzei: daibiki == null ? 0 : taxIn(daibiki, 10), updated_at: new Date(), updated_by: this.usrsrv.staff?.code ?? '' }
+      }
+    }));
+    if (res.error) {
+      throw new Error(res.error.message);
+    }
+    if (!res.data?.update_trjyuden.affected_rows) {
+      throw new Error('保存できませんでした');
+    }
   }
 
   /** 出荷指示書備考（ヘッダ）と明細備考を読む（受注一覧の備考の入力） */

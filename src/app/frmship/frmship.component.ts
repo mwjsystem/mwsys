@@ -65,7 +65,7 @@ export class FrmshipComponent implements OnInit, AfterViewInit {
     readonly JDST = JDST;
     /** 納品書タイプの様式（一覧の名前の表示用） */
     forms: DenForm[] = [];
-    columns = ['chk', 'denno', 'jdstatus', 'sday', 'mcode', 'ncode', 'hcode', 'okurisuu', 'buntype', 'smemo', 'total', 'okurino', 'shipdir'];
+    columns = ['chk', 'denno', 'jdstatus', 'sday', 'mcode', 'ncode', 'hcode', 'okurisuu', 'buntype', 'smemo', 'total', 'daibiki', 'okurino', 'shipdir'];
 
     constructor() {
         this.title.setTitle('受注一覧・出荷指示(MWSystem)');
@@ -269,6 +269,40 @@ export class FrmshipComponent implements OnInit, AfterViewInit {
             sel.value = old == null ? '' : String(Number(old));
             this.usrsrv.toastErr('納品書タイプを変えられませんでした', (e as Error).message);
         }
+        this.cdRef.detectChanges();
+    }
+
+    /** 代引の伝票か（配送方法マスタの代引き、名前に「代」がある配送方法〈同梱代など〉、代引金額を入れた伝票） */
+    isDaibiki(row: ShipRow): boolean {
+        const h = this.okrsrv.hokuri.find(e => e.code == row.hcode);
+        return Number(row.daibiki ?? 0) > 0 || !!(h?.daibiki ?? '').toString().trim() || /代/.test(h?.name ?? '');
+    }
+
+    /** 一覧で代引金額を変えた（受注伝票に保存する）。空にすると未入力に戻る */
+    async changeDaibiki(row: ShipRow, inp: HTMLInputElement) {
+        const show = () => inp.value = Number(row.daibiki ?? 0) > 0 ? String(Number(row.daibiki)) : '';
+        const s = inp.value.normalize('NFKC').replace(/[,，円¥\s]/g, '');
+        if (s != '' && !/^\d+$/.test(s)) {
+            this.usrsrv.toastErr('代引金額', '数字で入れてください');
+            show();
+            return;
+        }
+        const v = Number(s) > 0 ? Number(s) : null;
+        if (v == (Number(row.daibiki ?? 0) || null)) {
+            show();
+            return;
+        }
+        try {
+            await this.shipsrv.setDaibiki(row, v);
+            row.daibiki = v;
+            this.usrsrv.toastSuc('伝票 ' + row.denno + ' の代引金額を' + (v == null ? '未入力に戻しました' : ' ' + v.toLocaleString() + ' 円にしました'));
+            if (row.jdstatus == JDST.FOLDER || row.jdstatus == JDST.PRINTED || row.jdstatus == JDST.PICKED) {
+                this.usrsrv.toastWar('作成済の送り状 CSV には、変えた代引金額が入っていません。出荷指示フォルダを作り直してください');
+            }
+        } catch (e) {
+            this.usrsrv.toastErr('代引金額を変えられませんでした', (e as Error).message);
+        }
+        show();
         this.cdRef.detectChanges();
     }
 

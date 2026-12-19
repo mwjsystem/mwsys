@@ -1,7 +1,6 @@
-import { Component, OnInit, ViewChildren, QueryList, ElementRef, ChangeDetectionStrategy, ChangeDetectorRef, input, viewChild, inject } from '@angular/core';
+import { Component, OnInit, ViewChildren, QueryList, ElementRef, ChangeDetectionStrategy, ChangeDetectorRef, input, inject } from '@angular/core';
 import { FormBuilder, FormGroup, FormControl, Validators, FormArray, AbstractControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { MatTableDataSource, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow } from '@angular/material/table';
-import { MatPaginator } from '@angular/material/paginator';
 import { MatDialog, MatDialogConfig } from "@angular/material/dialog";
 import { GcdhelpComponent } from './../share/gcdhelp/gcdhelp.component';
 import { SpdethelpComponent } from './../share/spdethelp/spdethelp.component';
@@ -72,7 +71,7 @@ type ParentField = 'okurisuu' | 'scode';
     templateUrl: './jmeitbl.component.html',
     styleUrls: ['./../tbl.component.scss', './jmeitbl.component.scss'],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [MatToolbar, MatButton, MatFormField, MatLabel, MatSelect, FormsModule, MatOption, MatTooltip, MatMenuTrigger, MatMenu, MatMenuItem, CdkCopyToClipboard, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCheckbox, MatCellDef, MatCell, MatIconButton, MatIcon, MatInput, TabDirective, GridNavDirective, MatSuffix, NuminputDirective, MatPrefix, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatPaginator, DecimalPipe, PercentPipe]
+    imports: [MatToolbar, MatButton, MatFormField, MatLabel, MatSelect, FormsModule, MatOption, MatTooltip, MatMenuTrigger, MatMenu, MatMenuItem, CdkCopyToClipboard, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCheckbox, MatCellDef, MatCell, MatIconButton, MatIcon, MatInput, TabDirective, GridNavDirective, MatSuffix, NuminputDirective, MatPrefix, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, DecimalPipe, PercentPipe]
 })
 export class JmeitblComponent implements OnInit {
   private cdRef = inject(ChangeDetectorRef);
@@ -92,7 +91,6 @@ export class JmeitblComponent implements OnInit {
   private ratesrv = inject(RateService);
 
   readonly parentForm = input.required<FormGroup>();
-  readonly paginator = viewChild(MatPaginator);
   @ViewChildren('gcdInputs')
     gcdInps!: QueryList<ElementRef>;
   private el!: HTMLInputElement;
@@ -1095,7 +1093,6 @@ export class JmeitblComponent implements OnInit {
     this.usrsrv.toastInf('明細をクリップボードにコピーしました');
   }
   refresh(): void {
-    this.dataSource.paginator = this.paginator() ?? null;
     this.dataSource.data = this.frmArr.controls;
     this.jmisrv.subject.next(true);
     // console.log(this.frmArr.controls);
@@ -1194,12 +1191,7 @@ export class JmeitblComponent implements OnInit {
     this.refresh();
   }
   getIdx(index: number) {
-    const paginator = this.paginator() ?? null;
-    if (paginator) {
-      return index + paginator.pageSize * paginator.pageIndex;
-    } else {
-      return index;
-    }
+    return index;
     // console.log(index);
   }
   getKkrt(i: number): number | undefined {

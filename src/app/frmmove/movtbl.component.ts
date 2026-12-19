@@ -1,7 +1,6 @@
-import { Component, OnInit, ViewChildren, QueryList, ElementRef, ChangeDetectorRef, ChangeDetectionStrategy, input, viewChild, inject } from '@angular/core';
+import { Component, OnInit, ViewChildren, QueryList, ElementRef, ChangeDetectorRef, ChangeDetectionStrategy, input, inject } from '@angular/core';
 import { FormBuilder, FormGroup, FormControl, Validators, FormArray, AbstractControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { MatTableDataSource, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow } from '@angular/material/table';
-import { MatPaginator } from '@angular/material/paginator';
 import { setSuu1 } from '../share/mei-row';
 import { MatDialog, MatDialogConfig } from "@angular/material/dialog";
 import { GcdhelpComponent } from './../share/gcdhelp/gcdhelp.component';
@@ -35,7 +34,7 @@ type ParentField = 'outcode' | 'incode' | 'day';
     templateUrl: './movtbl.component.html',
     styleUrls: ['./../tbl.component.scss'],
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [MatButton, MatMenuTrigger, MatMenu, MatMenuItem, CdkCopyToClipboard, FormsModule, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCheckbox, MatCellDef, MatCell, MatIconButton, MatPrefix, MatIcon, MatFormField, MatInput, TabDirective, GridNavDirective, MatTooltip, MatSuffix, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatPaginator, DecimalPipe]
+    imports: [MatButton, MatMenuTrigger, MatMenu, MatMenuItem, CdkCopyToClipboard, FormsModule, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCheckbox, MatCellDef, MatCell, MatIconButton, MatPrefix, MatIcon, MatFormField, MatInput, TabDirective, GridNavDirective, MatTooltip, MatSuffix, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, DecimalPipe]
 })
 export class MovtblComponent implements OnInit {
   private cdRef = inject(ChangeDetectorRef);
@@ -48,7 +47,6 @@ export class MovtblComponent implements OnInit {
   usrsrv = inject(UserService);
 
   readonly parentForm = input.required<FormGroup>();
-  readonly paginator = viewChild(MatPaginator);
   @ViewChildren('gcdInputs')
     gcdInps!: QueryList<ElementRef>;
   private el!: HTMLInputElement;
@@ -354,7 +352,6 @@ export class MovtblComponent implements OnInit {
     this.trzaiko = zaikoNew.map(z => ({ ...z, movi: z.movi == 0 ? 0 : z.movi * -1, movo: z.movo == 0 ? 0 : z.movo * -1 }));
   }
   refresh(): void {
-    this.dataSource.paginator = this.paginator() ?? null;
     this.dataSource.data = this.frmArr.controls;
     this.movsrv.subject.next(true);
   }
@@ -402,12 +399,7 @@ export class MovtblComponent implements OnInit {
     // ((this.frmArr.at(i+1) as FormGroup).controls['gcode']as any).nativeElement.focus();
   }
   getIdx(index: number) {
-    const paginator = this.paginator() ?? null;
-    if (paginator) {
-      return index + paginator.pageSize * paginator.pageIndex;
-    } else {
-      return index;
-    }
+    return index;
     // console.log(index);
   }
 }

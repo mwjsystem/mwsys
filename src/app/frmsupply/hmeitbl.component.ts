@@ -1,7 +1,6 @@
-import { Component, OnInit, ViewChildren, QueryList, ElementRef, ChangeDetectorRef, ChangeDetectionStrategy, input, viewChild, inject } from '@angular/core';
+import { Component, OnInit, ViewChildren, QueryList, ElementRef, ChangeDetectorRef, ChangeDetectionStrategy, input, inject } from '@angular/core';
 import { FormBuilder, FormGroup, FormControl, Validators, FormArray, AbstractControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { MatTableDataSource, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow } from '@angular/material/table';
-import { MatPaginator } from '@angular/material/paginator';
 import { setSuu1 } from '../share/mei-row';
 import { MatDialog, MatDialogConfig } from "@angular/material/dialog";
 import { GcdhelpComponent } from './../share/gcdhelp/gcdhelp.component';
@@ -46,7 +45,7 @@ type ParentField = 'day' | 'mtax';
     templateUrl: './hmeitbl.component.html',
     styleUrls: ['./../tbl.component.scss'],
     changeDetection: ChangeDetectionStrategy.Eager,
-    imports: [MatFormField, MatLabel, MatInput, FormsModule, MatDatepickerInput, MatDatepickerToggle, MatSuffix, MatDatepicker, MatButton, MatMenuTrigger, MatMenu, MatMenuItem, CdkCopyToClipboard, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCheckbox, MatCellDef, MatCell, MatIconButton, MatPrefix, MatIcon, TabDirective, GridNavDirective, MatTooltip, NuminputDirective, MatSelect, MatOption, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatPaginator, DecimalPipe]
+    imports: [MatFormField, MatLabel, MatInput, FormsModule, MatDatepickerInput, MatDatepickerToggle, MatSuffix, MatDatepicker, MatButton, MatMenuTrigger, MatMenu, MatMenuItem, CdkCopyToClipboard, ReactiveFormsModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCheckbox, MatCellDef, MatCell, MatIconButton, MatPrefix, MatIcon, TabDirective, GridNavDirective, MatTooltip, NuminputDirective, MatSelect, MatOption, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, DecimalPipe]
 })
 export class HmeitblComponent implements OnInit {
   private cdRef = inject(ChangeDetectorRef);
@@ -60,7 +59,6 @@ export class HmeitblComponent implements OnInit {
   strsrv = inject(StoreService);
 
   readonly parentForm = input.required<FormGroup>();
-  readonly paginator = viewChild(MatPaginator);
   @ViewChildren('gcdInputs')
     gcdInps!: QueryList<ElementRef>;
   private el!: HTMLInputElement;
@@ -387,7 +385,6 @@ export class HmeitblComponent implements OnInit {
     return hatmei;
   }
   refresh(): void {
-    this.dataSource.paginator = this.paginator() ?? null;
     this.dataSource.data = this.frmArr.controls;
   }
 
@@ -429,12 +426,7 @@ export class HmeitblComponent implements OnInit {
     // ((this.frmArr.at(i+1) as FormGroup).controls['gcode']as any).nativeElement.focus();
   }
   getIdx(index: number) {
-    const paginator = this.paginator() ?? null;
-    if (paginator) {
-      return index + paginator.pageSize * paginator.pageIndex;
-    } else {
-      return index;
-    }
+    return index;
     // console.log(index);
   }
 }

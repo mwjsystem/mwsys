@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { Title } from '@angular/platform-browser';
 import { UserService } from './../services/user.service';
 import { StoreService } from './../services/store.service';
+import { JyuDefaultService } from './../services/jyudefault.service';
+import { ClosedayService } from './../services/closeday.service';
 import { parseCsv } from './../frmocnk/ocnk-parse';
 import { AmazonService } from './amazon.service';
 import { AmzLine, AmzOrder, lineMoney, parseAmazon } from './amazon-parse';
@@ -27,6 +29,8 @@ export class FrmamazonComponent implements OnInit {
   private srv = inject(AmazonService);
   private usrsrv = inject(UserService);
   strsrv = inject(StoreService);
+  private defsrv = inject(JyuDefaultService);
+  private closesrv = inject(ClosedayService);
   private title = inject(Title);
   private cdRef = inject(ChangeDetectorRef);
 
@@ -38,6 +42,10 @@ export class FrmamazonComponent implements OnInit {
   progress = '';
   private open = new Set<string>();
   private today = '';
+  /** 出荷日（売上日も同じ日にする）・出荷予定日。初期値は翌営業日 */
+  sday = '';
+  yday = '';
+  private dayTouched = false;
 
   constructor() {
     this.title.setTitle('Amazon受注取込(MWSystem)');
@@ -45,6 +53,40 @@ export class FrmamazonComponent implements OnInit {
 
   ngOnInit() {
     this.strsrv.getStore();
+    this.usrsrv.staffReady.then(() => {
+      this.initDays();
+      this.cdRef.detectChanges();
+    });
+  }
+
+  /** 出荷日・出荷予定日の初期値（手で変えたあとは、次のファイルを読んでもそのまま） */
+  private initDays() {
+    if (!this.dayTouched) {
+      this.sday = this.yday = this.defsrv.yday();
+    }
+  }
+
+  /** 出荷日を変えたら、同じ日だった出荷予定日も合わせる */
+  setSday(v: string) {
+    if (this.yday == this.sday) {
+      this.yday = v;
+    }
+    this.sday = v;
+    this.dayTouched = true;
+  }
+
+  setYday(v: string) {
+    this.yday = v;
+    this.dayTouched = true;
+  }
+
+  /** 出荷日・出荷予定日の誤り。無ければ空 */
+  private async dayError(): Promise<string> {
+    if (!this.sday || !this.yday) {
+      return '出荷日・出荷予定日を入れてください';
+    }
+    await this.closesrv.load();
+    return this.closesrv.isClosed(this.sday) ? '出荷日が締め日（' + this.closesrv.closeday + '）以前です' : '';
   }
 
   get envName(): string {
@@ -98,6 +140,7 @@ export class FrmamazonComponent implements OnInit {
       this.today = this.usrsrv.formatDate(new Date());
       await this.srv.resolve(orders, this.today);
       this.orders = orders;
+      this.initDays();
       this.fileName = file.name;
     } catch (e) {
       this.error = 'CSV を読み込めませんでした：' + (e as Error).message;
@@ -129,7 +172,16 @@ export class FrmamazonComponent implements OnInit {
 
   async register() {
     const list = this.orders.filter(o => this.target(o));
-    if (list.length == 0 || !confirm('接続先：' + this.envName + '\n\nAmazon の受注 ' + list.length + ' 件を登録します。よろしいですか？')) {
+    if (list.length == 0) {
+      return;
+    }
+    const de = await this.dayError();
+    if (de) {
+      this.error = de;
+      this.cdRef.detectChanges();
+      return;
+    }
+    if (!confirm('接続先：' + this.envName + '\n\nAmazon の受注 ' + list.length + ' 件を、出荷日 ' + this.sday + '・出荷予定日 ' + this.yday + ' で登録します。よろしいですか？')) {
       return;
     }
     this.busy = true;
@@ -140,7 +192,7 @@ export class FrmamazonComponent implements OnInit {
       this.progress = '登録中 ' + (i + 1) + ' / ' + list.length + '  PO ' + o.po;
       this.cdRef.detectChanges();
       try {
-        o.result = await this.srv.register(o, this.today);
+        o.result = await this.srv.register(o, this.today, this.sday, this.yday);
         if (o.result.startsWith('登録済')) {
           ok++;
         } else {
