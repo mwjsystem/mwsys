@@ -148,6 +148,11 @@ export class MstrecodeComponent {
     return g.errors?.[0]?.extensions?.internal?.error?.message ?? this.errText(e);
   }
 
+  private waiting(pre: string) {
+    this.progress = pre + '件数が多いので、時間がかかっています。終わるのを待っています…（閉じないでください）';
+    this.cdRef.detectChanges();
+  }
+
   private async work(f: () => Promise<void>) {
     if (this.busy) {
       return;
@@ -210,12 +215,11 @@ export class MstrecodeComponent {
       this.progress = '書き換えています…';
       this.cdRef.detectChanges();
       try {
-        this.rows = await this.srv.change(this.kind, c.from, c.to);
+        this.rows = await this.srv.change(this.kind, c.from, c.to, () => this.waiting('')) ?? this.rows;
         this.done = true;
         this.message = '終わりました。' + this.total.toLocaleString() + ' 行を書き換えました。ほかの画面を開いている人は、画面を読み直してください。';
       } catch (e) {
-        this.error = '実行できませんでした。エラーのときは何も変わっていません：' + this.runErr(e)
-          + '（時間切れや通信のエラーのときは、裏で終わっていることがあります。もう一度「確認」を押して、件数を見てください）';
+        this.error = '実行できませんでした：' + this.runErr(e);
         console.log('error mstrecode run', e);
       }
     });
@@ -298,8 +302,8 @@ export class MstrecodeComponent {
         this.progress = '書き換えています… ' + (i + 1) + ' / ' + todo.length + '（閉じないでください）';
         this.cdRef.detectChanges();
         try {
-          const rows = await this.srv.change(this.kind, [r.from], r.to);
-          r.cnt = rows.filter(e => e.kbn == 'cnt').reduce((a, e) => a + e.cnt, 0);
+          const rows = await this.srv.change(this.kind, [r.from], r.to, () => this.waiting((i + 1) + ' / ' + todo.length + ' 行目：'));
+          r.cnt = rows?.filter(e => e.kbn == 'cnt').reduce((a, e) => a + e.cnt, 0) ?? r.cnt;
           r.state = 'done';
           r.msg = '';
         } catch (e) {

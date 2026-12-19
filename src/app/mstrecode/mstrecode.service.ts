@@ -47,8 +47,48 @@ export class MstrecodeService {
     return use ? [{ seq: 0, kbn: 'ng', label: 'プログラムの中で決めて使っているコードなので、変えられません: ' + use, cnt: 0 }, ...rows] : rows;
   }
 
-  /** 付け替え・統合。1 つのトランザクションで行う（エラーなら何も変わらない） */
-  async change(kind: RecodeKind, from: string[], to: string): Promise<RecodeRow[]> {
+  /**
+   * 付け替え・統合。1 つのトランザクションで行う（エラーなら何も変わらない）。
+   * サーバー（Heroku）は 30 秒で応答を打ち切るが、DB の処理は裏で続く。そのときは、操作ログに記録が出るまで待つ（最長 10 分）。
+   * 待って終わったときは undefined（件数は確認のときのもの）
+   */
+  async change(kind: RecodeKind, from: string[], to: string, onWait: () => void): Promise<RecodeRow[] | undefined> {
+    const since = (await this.logs({}))[0] ?? 0;
+    try {
+      return await this.send(kind, from, to);
+    } catch (e) {
+      if ((e as { errors?: unknown }).errors) {
+        throw e;  // DB が返したエラー。何も変わっていない
+      }
+      console.log('mstrecode change: 応答なし。終わるのを待つ', e);
+    }
+    onWait();
+    for (let i = 0; i < 120; i++) {
+      await new Promise(r => setTimeout(r, 5000));
+      const done = await this.logs({ sequ: { _gt: since }, _and: [...from, '→' + to + '（'].map(t => ({ memo: { _like: '%' + t + '%' } })) }).catch(() => []);
+      if (done.length) {
+        return undefined;
+      }
+    }
+    throw new Error('サーバーから応答がなく、終わったか分かりません。しばらくしてからもう一度「確認」を押して、今のコードがまだあるか見てください');
+  }
+
+  /** 操作ログの番号（新しい順に 1 件） */
+  private async logs(cond: Record<string, unknown>): Promise<number[]> {
+    const Get = gql`
+      query recode_log($w: tropelog_bool_exp!) {
+        tropelog(where: $w, order_by: {sequ: desc}, limit: 1) { sequ }
+      }`;
+    const res = await firstValueFrom(this.apollo.query<{ tropelog: { sequ: number }[] }>({
+      query: Get, fetchPolicy: 'no-cache', variables: { w: { id: { _eq: this.usrsrv.compid }, ...cond } }
+    }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('操作ログを読めません');
+    }
+    return res.data.tropelog.map(e => e.sequ);
+  }
+
+  private async send(kind: RecodeKind, from: string[], to: string): Promise<RecodeRow[]> {
     const Run = gql`
       mutation code_change($id: smallint!, $kind: String!, $from: String!, $to: String!, $by: String!) {
         fcode_change(args: {p_id: $id, p_kind: $kind, p_from: $from, p_to: $to, p_by: $by}) { seq kbn label cnt }
