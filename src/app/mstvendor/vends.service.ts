@@ -18,7 +18,8 @@ export class VendsService {
 
   vends: mwI.Vendor[] = [];
 
-  getVendors(): Promise<Boolean> {
+  async getVendors(): Promise<Boolean> {
+    await this.usrsrv.compidReady; // 画面を直接開いた（別のタブで開いた）ときは、会社IDが決まってから読む
     const GetMast = gql`
     query get_vendors($id: smallint!) {
       msvendor(where: {id: {_eq: $id}}, order_by: {code: asc}) {
@@ -53,7 +54,12 @@ export class VendsService {
         },
       })
         .valueChanges
-        .subscribe(({ data }) => {
+        .subscribe(({ data, loading }) => {
+          // 読み込み中の知らせ（data なし）では終わりにしない。受注画面を開いてすぐ受発注を保存すると、
+          // 仕入先が見つからず、税区分・通貨が空の発注伝票ができていた
+          if (loading && !data) {
+            return;
+          }
           this.vends = data ? (data as VendorsResult).msvendor : [];
           resolve(true);
         }, (error) => {

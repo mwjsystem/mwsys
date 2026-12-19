@@ -71,6 +71,11 @@ export class SiibulkComponent implements AfterViewInit {
     this.strsrv.getStore();
     this.closesrv.load();
     this.vensrv.getVendors().then(() => this.cdRef.detectChanges());
+    // 発注伝票の「仕入登録」は別のタブで開くので、この時点ではログインした人の担当者がまだ読めていない。読めたら初期値に入れる
+    this.usrsrv.staffReady.then(staff => {
+      this.tcode ||= staff?.code ?? '';
+      this.cdRef.detectChanges();
+    });
     if (this.stfsrv.tcds.length == 0) {
       this.stfsrv.getStaff().then(() => this.cdRef.detectChanges());
     }

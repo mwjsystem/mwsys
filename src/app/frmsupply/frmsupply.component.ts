@@ -184,7 +184,8 @@ export class FrmsupplyComponent extends BeforeunloadBase implements OnInit, Afte
           } else {
             let hatden: mwI.Trhatden = result;
             this.form.patchValue(hatden);
-            this.form.patchValue(hatden.msvendor[0]);
+            // Hasura の関連 msvendor は 1 件（オブジェクト）で返る。配列の [0] で読むと税区分が空になり、編集しても保存できなかった
+            this.form.patchValue([hatden.msvendor].flat()[0] ?? {});
             this.usrsrv.setTmstmp(hatden);
             const f = result as mwI.Trhatden & Partial<FaxStatus>;
             this.fax = { ofax_at: f.ofax_at ?? null, ofax_by: f.ofax_by ?? null, refax_at: f.refax_at ?? null, refax_by: f.refax_by ?? null, sfax_at: f.sfax_at ?? null, sfax_by: f.sfax_by ?? null };

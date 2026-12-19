@@ -69,7 +69,7 @@ interface PrintResult {
   trhatden_by_pk: {
     denno: number; day: string; vcode: string | null; scode: string | null; tcode: string | null; dmemo: string | null;
     gtotal: number | null; tax: number | null; total: number | null; currency: string | null;
-    msvendor: { adrname: string | null; tel: string | null; fax: string | null; tanto: string | null; zip: string | null; region: string | null; local: string | null }[];
+    msvendor: { adrname: string | null; tel: string | null; fax: string | null; tanto: string | null; zip: string | null; region: string | null; local: string | null } | null;
     vhatzns: (Omit<HatLine, 'unit'> & { msgood: { unit: string | null } | null })[];
   } | null;
   mssystem: { kname: string | null; zip: string | null; adr: string | null; tel: string | null; fax: string | null }[];
@@ -131,7 +131,7 @@ export class HatPdfService {
     if (this.stfsrv.tcds.length == 0) {
       await this.stfsrv.getStaff();
     }
-    const v = h.msvendor[0];
+    const v = h.msvendor; // 関連は 1 件（オブジェクト）で返る
     const st = h.scode ? await this.strsrv.getStradr(h.scode) : null;
     const store: HatShipAdr | null = st && typeof st == 'object' && 'name' in st
       ? { name: s(st.name), code: s(h.scode), tel: s(st.tel), fax: s(st.fax), zip: s(st.zip), adr: [st.region, st.local, st.street, st.extend].filter(e => e).join('') }
