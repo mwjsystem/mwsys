@@ -167,7 +167,7 @@ export class RepfileService {
     for (const d of dens) {
       const base = {
         d, h: {}, b: {}, ret: Number(d['denku']) == 2, m: mems.m.get(str(d['mcode'])), n: mems.m.get(str(d['ncode'])),
-        madrs: mems.a.get(str(d['mcode']) + '/0'), sadrs: mems.a.get(str(d['scde']) + '/0'), nadrs: mems.a.get(str(d['ncode']) + '/' + Number(d['nadr'] ?? 0))
+        madrs: this.mcodeAdr(d, mems.a), sadrs: mems.a.get(str(d['scde']) + '/0'), nadrs: mems.a.get(str(d['ncode']) + '/' + Number(d['nadr'] ?? 0))
       };
       if (byLine) {
         d.trjyumeis.forEach(l => ret.push({ ...base, l }));
@@ -176,6 +176,12 @@ export class RepfileService {
       }
     }
     return ret;
+  }
+
+  /** 受注先の住所。勤務先（枝番 1）へ送る伝票は勤務先、それ以外（自宅・別納品）は自宅（2025 年 8 月の 442 で、現行と同じことを確かめた） */
+  private mcodeAdr(d: Rec, a: Map<string, Rec>): Rec | undefined {
+    const m = str(d['mcode']);
+    return (Number(d['nadr'] ?? 0) == 1 && str(d['ncode']) == m ? a.get(m + '/1') : undefined) ?? a.get(m + '/0');
   }
 
   private range(from: string, to: string, mode: number): Rec {
