@@ -1,0 +1,78 @@
+<mat-toolbar color="primary" class="toolbar mat-elevation-z8">
+  <div class="flex flex-nowrap items-center" style="gap: 6px;">
+    <span style="font-size: 16px; margin-right: 12px;">発注外入荷取込</span>
+    <a mat-flat-button color="primary" routerLink="/frmhgnden"><mat-icon>description</mat-icon>発注外入荷伝票</a>
+    <span class="env">登録先：{{envName}}</span>
+  </div>
+</mat-toolbar>
+
+<div class="page">
+  <div class="cond">
+    <input #csv type="file" accept=".csv,.xlsx,.xlsm" hidden (change)="onFile($event)">
+    <button mat-flat-button color="primary" type="button" (click)="csv.click()" [disabled]="busy"><mat-icon>upload_file</mat-icon>CSV・Excel を選ぶ</button>
+    <span>{{fileName}}</span>
+  </div>
+  <div class="sub">入庫日・倉庫・担当者が同じ行を、1 枚の伝票にします。明細番号が 1 に戻ったら次の伝票にします。担当者が空のときは、ログインしている人になります。</div>
+
+  @if (error) {<div class="err">{{error}}</div>}
+  @if (message) {<div class="msg">{{message}}</div>}
+
+  @if (saved.length > 0) {
+    <table class="tbl grp">
+      <thead><tr><th>登録した伝票</th><th>入庫日</th><th>倉庫</th><th class="num">行数</th><th class="num">数量計</th></tr></thead>
+      <tbody>
+        @for (d of saved; track d.denno) {
+          <tr><td><a [routerLink]="['/frmhgnden', '3', d.denno]"><b>{{d.denno}}</b></a></td><td>{{d.day}}</td><td>{{d.scode}} {{storeName(d.scode)}}</td>
+            <td class="num">{{d.lines.length}}</td><td class="num">{{total(d)}}</td></tr>
+        }
+      </tbody>
+    </table>
+  }
+
+  @if (dens.length > 0) {
+    <div class="bar">
+      <button mat-flat-button color="warn" type="button" (click)="save()" [disabled]="busy || checked.length == 0">
+        <mat-icon>task_alt</mat-icon>伝票を登録して在庫を増やす（{{checked.length}} 枚）
+      </button>
+    </div>
+    <div class="scroll">
+      <table class="tbl">
+        <thead><tr><th></th><th>行</th><th>商品コード</th><th>商品名称</th><th class="num">数量</th><th>単位</th><th>備考</th><th>確認</th></tr></thead>
+        @for (d of dens; track $index) {
+          <tbody>
+            <tr class="den" [class.ng]="!can(d)">
+              <td><input type="checkbox" [(ngModel)]="d.on" [disabled]="busy || !can(d)"></td>
+              <td colspan="6">
+                <b>{{d.den.day || '入庫日なし'}}</b>　倉庫
+                @if (d.choices.length > 0) {
+                  <select [ngModel]="d.den.scode" (ngModelChange)="setScode(d, $event)" [disabled]="busy">
+                    <option value="">「{{d.scodeText}}」はどの倉庫ですか</option>
+                    @for (s of d.choices; track s) {<option [value]="s">{{s}} {{storeName(s)}}</option>}
+                  </select>
+                } @else {
+                  <b>{{d.den.scode || d.scodeText}} {{storeName(d.den.scode)}}</b>
+                }
+                　担当者 {{staffName(d.den.tcode) || d.den.tcode}}　{{d.lines.length}} 行・{{total(d.den)}} 点
+              </td>
+              <td class="small">
+                @for (e of d.errs; track $index) {<div class="e">{{e}}</div>}
+                @if (d.choices.length > 0 && !d.den.scode) {<div class="e">倉庫を選んでください</div>}
+                @if (d.same.length > 0) {<div class="e">同じ内容の伝票がもう登録されています（{{d.same.join('・')}}）。もう一度入れるときだけ選んでください</div>}
+              </td>
+            </tr>
+            @for (r of d.lines; track r.src.row) {
+              <tr [class.ng]="r.errs.length > 0">
+                <td></td><td>{{r.src.row}}</td><td><b>{{r.l.gcode}}</b></td><td>{{r.l.gtext}}</td><td class="num">{{r.src.suu ?? r.src.suuText}}</td><td>{{r.l.unit}}</td>
+                <td class="small">{{r.l.memo}}</td>
+                <td class="small">
+                  @for (e of r.errs; track $index) {<div class="e">{{e}}</div>}
+                  @for (w of r.warns; track $index) {<div class="w">{{w}}</div>}
+                </td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+    </div>
+  }
+</div>

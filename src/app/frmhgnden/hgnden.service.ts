@@ -146,16 +146,59 @@ export class HgndenService {
     return { zinit, zinc };
   }
 
-  /** 保存（新規も変更も）。明細を消して登録し直し、在庫の増減を書く。1 トランザクション */
-  async save(d: HgnDen, zaiko: HgnZaiko[]): Promise<void> {
-    const id = this.usrsrv.compid;
+  /** 登録する行 */
+  private rowsOf(d: HgnDen): object[] {
     const now = new Date();
     const by = this.usrsrv.staff?.code ?? null;
-    const objs = d.lines.map((l, i) => ({
-      id, denno: d.denno, line: i + 1, day: d.day, scode: d.scode, gcode: l.gcode, suu: Number(l.suu),
+    return d.lines.map((l, i) => ({
+      id: this.usrsrv.compid, denno: d.denno, line: i + 1, day: d.day, scode: d.scode, gcode: l.gcode, suu: Number(l.suu),
       memo: l.memo || null, tcode: d.tcode,
       created_at: d.created_at ?? now, created_by: d.created_by ?? by, updated_at: now, updated_by: by
     }));
+  }
+
+  /** 新しい伝票をまとめて登録し、在庫の入庫を足す（取込）。1 トランザクション。番号が使われていればエラーになり、何も変わらない */
+  async saveNew(dens: HgnDen[]): Promise<void> {
+    const { zinit, zinc } = this.zaikoRows(dens.flatMap(d => this.zaikoOf(d.scode, d.day, d.lines)));
+    const Save = gql`
+      mutation import_hgnden($objs: [trhgnden_insert_input!]!, $zinit: [trzaiko_insert_input!]!, $zinc: [trzaiko_updates!]!) {
+        insert_trhgnden(objects: $objs) { affected_rows }
+        insert_trzaiko(objects: $zinit, on_conflict: {constraint: trzaiko_pkey, update_columns: []}) { affected_rows }
+        update_trzaiko_many(updates: $zinc) { affected_rows }
+      }`;
+    const res = await firstValueFrom(this.apollo.mutate({ mutation: Save, variables: { objs: dens.flatMap(d => this.rowsOf(d)), zinit, zinc } }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('保存の結果がありません');
+    }
+  }
+
+  /** その日付・倉庫の登録済みの伝票（同じ内容の伝票を二重に取り込まないための確認） */
+  async sameDay(days: string[], scodes: string[]): Promise<HgnDen[]> {
+    const Get = gql`
+      query same_hgnden($id: smallint!, $days: [date!]!, $scodes: [String!]!) {
+        trhgnden(where: {id: {_eq: $id}, day: {_in: $days}, scode: {_in: $scodes}}) { denno line day scode gcode suu }
+      }`;
+    const res = await firstValueFrom(this.apollo.query<{ trhgnden: HgnRowDb[] }>({
+      query: Get, fetchPolicy: 'no-cache', variables: { id: this.usrsrv.compid, days, scodes }
+    }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('登録済みの発注外入荷伝票を読めませんでした');
+    }
+    const map = new Map<number, HgnDen>();
+    for (const r of res.data.trhgnden) {
+      const d = map.get(r.denno) ?? {
+        denno: r.denno, day: (r.day ?? '').slice(0, 10), scode: r.scode, tcode: '', created_at: null, created_by: null, updated_at: null, updated_by: null, lines: []
+      };
+      d.lines.push({ line: r.line, gcode: r.gcode, suu: Number(r.suu ?? 0), memo: '', gtext: '', unit: '', gskbn: '0', zais: [], stock: null });
+      map.set(r.denno, d);
+    }
+    return [...map.values()];
+  }
+
+  /** 保存（新規も変更も）。明細を消して登録し直し、在庫の増減を書く。1 トランザクション */
+  async save(d: HgnDen, zaiko: HgnZaiko[]): Promise<void> {
+    const id = this.usrsrv.compid;
+    const objs = this.rowsOf(d);
     const { zinit, zinc } = this.zaikoRows(zaiko);
     const Save = gql`
       mutation save_hgnden($id: smallint!, $dno: Int!, $objs: [trhgnden_insert_input!]!,
