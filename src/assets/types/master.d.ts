@@ -222,6 +222,8 @@ declare namespace mwI {
     vgcode: string;
     /** 海外品番の商品名（仕入先の商品名） */
     vgtext?: string | null;
+    /** 団体組織（msbunrui kubun = dantai） */
+    dantai?: string | null;
     hgcode: string;
     msgzais: Gzai[];
   }

@@ -24,7 +24,7 @@ const LABEL: Record<string, string> = {
   ...DAY_LABEL, mdai: '大分類（受注先の顧客マスタ）', dai: '大分類（伝票）', chu: '中分類（伝票）', tcode1: '営業担当', tcode: '担当者', mcode: '受注先コード', scde: '請求先コード',
   scode: '倉庫', gcode: '商品コード', category: 'カテゴリ', dantai: '団体組織', hdenno: '発注伝票番号'
 };
-const SELECTS = ['mdai', 'dai', 'chu', 'tcode1', 'tcode', 'scode', 'category'];
+const SELECTS = ['mdai', 'dai', 'chu', 'tcode1', 'tcode', 'scode', 'category', 'dantai'];
 /** 画面に出す行数 */
 const PREVIEW = 20;
 
@@ -96,6 +96,7 @@ export class RepfileComponent implements OnInit {
       case 'mdai': case 'dai': return this.bunsrv.kbn['daibunrui'] ?? [];
       case 'chu': return this.bunsrv.kbn['chubunrui'] ?? [];
       case 'category': return this.bunsrv.kbn['category'] ?? [];
+      case 'dantai': return this.bunsrv.kbn['dantai'] ?? [];
       case 'scode': return this.strsrv.scds;
       default: return this.stfsrv.tcds.filter(e => e.value);
     }

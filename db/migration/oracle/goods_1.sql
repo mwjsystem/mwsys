@@ -13,8 +13,9 @@
 --     skbn・zkbn → gskbn 数量区分（在庫対象外は 2 非在庫、集合・セットは 1、単品は 0。受注明細の移行と同じ）
 --     tkbn    → tkbn    中止区分。現行の 1 中止 → 新システムの 9 廃盤、0 通常 → 0
 --                       （04_goods.sql では、新システムで 1 発注専用・2 在庫管理用にした商品は、現行が中止にならない限り変えない）
+--     fcode2  → dantai  団体組織（20261221_msgoods_dantai.sql で列を足してから使う。名前は dantai_name.sql）
 --     ''00TMP'' → code  商品グループ。新システムに無い商品を追加するときだけ使う（一時仮グループ。既存の商品のグループは変えない）
---   使っていない現行の列: kana, subname, dbun, sbun（ID 1 は通貨の判定に使用）, gkbn, kake, bikou, fcode1-3, fmemo1-3,
+--   使っていない現行の列: kana, subname, dbun, sbun（ID 1 は通貨の判定に使用）, gkbn, kake, bikou, fcode1, fcode3, fmemo1-3,
 --                         fday1-3, image1-2, kakuho, konpo, tbun, free1-3
 select
     g.id                                   "id"
@@ -26,6 +27,7 @@ select
     , to_char(g.zkbn)                      "zkbn"
     , decode(g.zkbn, 1, '2', decode(g.skbn, 0, '0', '1')) "gskbn"
     , decode(g.tkbn, 1, '9', '0')          "tkbn"
+    , trim(g.fcode2)                       "dantai"
     , '00TMP'                              "code"
 from
     goods g
