@@ -21,6 +21,7 @@ const routes: Routes = [
   { path: 'frmtenkai',loadChildren: () => import('./frmtenkai/frmtenkai.routes').then(m => m.FRMTENKAI_ROUTES), canActivate: [AuthGuard] },
   { path: 'reproyal', loadChildren: () => import('./reproyal/reproyal.module').then(m => m.ReproyalModule), canActivate: [AuthGuard] },
   { path: 'repfile', loadChildren: () => import('./repfile/repfile.routes').then(m => m.REPFILE_ROUTES), canActivate: [AuthGuard] },
+  { path: 'repgrank', loadChildren: () => import('./repgrank/repgrank.routes').then(m => m.REPGRANK_ROUTES), canActivate: [AuthGuard] },
   { path: 'repuriage', loadChildren: () => import('./repuriage/repuriage.module').then(m => m.RepuriageModule), canActivate: [AuthGuard] },
   { path: 'repkessan', loadChildren: () => import('./repkessan/repkessan.module').then(m => m.RepkessanModule), canActivate: [AuthGuard] },
   { path: 'repcheck', loadChildren: () => import('./repcheck/repcheck.module').then(m => m.RepcheckModule), canActivate: [AuthGuard] },

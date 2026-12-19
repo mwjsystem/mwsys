@@ -1,0 +1,169 @@
+<mat-toolbar color="primary" class="toolbar mat-elevation-z8">
+  <span>商品別順位表</span>
+</mat-toolbar>
+<div class="conds">
+  <div class="bar">
+    <mat-form-field class="w8" subscriptSizing="dynamic">
+      <mat-label>日付の種類</mat-label>
+      <mat-select [(ngModel)]="cond.kind" [panelClass]="'my-panel-class'">
+        @for (o of kinds; track o.value) {
+          <mat-option [value]="o.value">{{o.viewval}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w10" subscriptSizing="dynamic">
+      <mat-label>期間</mat-label>
+      <input matInput [matDatepicker]="p1" [(ngModel)]="from">
+      <mat-datepicker-toggle matSuffix [for]="p1"></mat-datepicker-toggle>
+      <mat-datepicker #p1></mat-datepicker>
+    </mat-form-field>
+    <span>〜</span>
+    <mat-form-field class="w10" subscriptSizing="dynamic">
+      <mat-label>期間（まで）</mat-label>
+      <input matInput [matDatepicker]="p2" [(ngModel)]="to">
+      <mat-datepicker-toggle matSuffix [for]="p2"></mat-datepicker-toggle>
+      <mat-datepicker #p2></mat-datepicker>
+    </mat-form-field>
+    <mat-form-field class="w8" subscriptSizing="dynamic">
+      <mat-label>取引区分</mat-label>
+      <mat-select [(ngModel)]="cond.tori" [panelClass]="'my-panel-class'">
+        @for (o of toris; track o.value) {
+          <mat-option [value]="o.value">{{o.viewval}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-checkbox [(ngModel)]="cond.normal">通常商品のみ（送料・手数料・値引を除く）</mat-checkbox>
+  </div>
+  <div class="bar">
+    <span class="cap">商品</span>
+    <mat-form-field class="w14" subscriptSizing="dynamic">
+      <mat-label>カテゴリ</mat-label>
+      <mat-select [(ngModel)]="cond.category" (selectionChange)="categoryChanged()" [panelClass]="'my-panel-class'">
+        <mat-option value="">全体</mat-option>
+        @for (o of opts('category'); track $index) {
+          <mat-option [value]="o.value">{{o.value}}　{{o.viewval}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w14" subscriptSizing="dynamic">
+      <mat-label>サブカテゴリ</mat-label>
+      <mat-select [(ngModel)]="cond.subcat" [panelClass]="'my-panel-class'">
+        <mat-option value="">全体</mat-option>
+        @for (o of subcats; track $index) {
+          <mat-option [value]="o.value">{{o.value}}　{{o.viewval}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w14" subscriptSizing="dynamic">
+      <mat-label>団体組織</mat-label>
+      <mat-select [(ngModel)]="cond.dantai" [panelClass]="'my-panel-class'">
+        <mat-option value="">全体</mat-option>
+        @for (o of opts('dantai'); track $index) {
+          <mat-option [value]="o.value">{{o.value}}　{{o.viewval}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w14" subscriptSizing="dynamic">
+      <mat-label>商品の担当者</mat-label>
+      <mat-select [(ngModel)]="cond.tcode" [panelClass]="'my-panel-class'">
+        <mat-option value="">全体</mat-option>
+        @for (o of staffs; track $index) {
+          <mat-option [value]="o.value">{{o.value}}　{{o.viewval}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w14" subscriptSizing="dynamic">
+      <mat-label>商品コード（KU9* も可）</mat-label>
+      <input matInput [(ngModel)]="cond.gcode" autocomplete="off">
+    </mat-form-field>
+  </div>
+  <div class="bar">
+    <span class="cap">伝票</span>
+    <mat-form-field class="w14" subscriptSizing="dynamic">
+      <mat-label>大分類</mat-label>
+      <mat-select [(ngModel)]="cond.dai" [panelClass]="'my-panel-class'">
+        <mat-option value="">全体</mat-option>
+        @for (o of opts('daibunrui'); track $index) {
+          <mat-option [value]="o.value">{{o.value}}　{{o.viewval}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w14" subscriptSizing="dynamic">
+      <mat-label>部門（中分類）</mat-label>
+      <mat-select [(ngModel)]="cond.chu" [panelClass]="'my-panel-class'">
+        <mat-option value="">全体</mat-option>
+        @for (o of opts('chubunrui'); track $index) {
+          <mat-option [value]="o.value">{{o.value}}　{{o.viewval}}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+  <div class="bar">
+    <span class="cap">順位</span>
+    <mat-form-field class="w8" subscriptSizing="dynamic">
+      <mat-label>対象</mat-label>
+      <mat-select [(ngModel)]="target" (selectionChange)="build()" [panelClass]="'my-panel-class'">
+        <mat-option value="money">金額</mat-option>
+        <mat-option value="suu">数量</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w8" subscriptSizing="dynamic">
+      <mat-label>並び</mat-label>
+      <mat-select [(ngModel)]="worst" (selectionChange)="build()" [panelClass]="'my-panel-class'">
+        <mat-option [value]="false">トップ</mat-option>
+        <mat-option [value]="true">ワースト</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w8" subscriptSizing="dynamic">
+      <mat-label>何位まで（空は全部）</mat-label>
+      <input matInput type="number" min="1" [(ngModel)]="limit" (ngModelChange)="build()">
+    </mat-form-field>
+    <button mat-flat-button color="primary" type="button" (click)="show()" [disabled]="busy"><mat-icon>search</mat-icon>集計</button>
+    <button mat-stroked-button type="button" (click)="excel()" [disabled]="busy || rows.length == 0"><mat-icon>download</mat-icon>Excel出力</button>
+    @if (busy) {
+      <span>集計しています…</span>
+    }
+  </div>
+</div>
+@if (error) {
+  <p class="err">{{error}}</p>
+}
+@if (done) {
+  <div class="info">
+    <p>{{shown.join('　')}}</p>
+    <p>{{rankText}}</p>
+    <p>条件に合う商品 {{total.count | number}} 件　合計数 {{total.suu | number}}　合計額 {{total.money | number}} 円</p>
+  </div>
+  @if (rows.length > 0) {
+    <div class="scroll">
+      <table class="tbl">
+        <thead>
+          <tr>
+            @for (h of heads; track h) {
+              <th>{{h}}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of rows; track r.gcode) {
+            <tr>
+              <td class="num">{{r.rank}}</td>
+              <td>{{r.gcode}}</td>
+              <td>{{r.gtext}}</td>
+              <td class="num">{{r.suu | number}}</td>
+              <td class="num">{{r.rsuu | number}}</td>
+              <td class="num">{{r.tsuu | number}}</td>
+              <td class="num">{{r.money | number}}</td>
+              <td class="num">{{r.rmoney | number}}</td>
+              <td class="num">{{r.tmoney | number}}</td>
+              <td class="num">{{r.rate | number:'1.2-2'}}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <p class="note">額は受注明細の金額の合計です（外税の伝票は税抜、内税の伝票は税込。現行と同じ）。構成率は、条件に合う商品すべての合計に対する割合です。</p>
+  } @else {
+    <p class="note">条件に合う商品がありません</p>
+  }
+}
