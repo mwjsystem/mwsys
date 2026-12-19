@@ -42,6 +42,9 @@
         <mat-icon>task_alt</mat-icon>{{kind == 'keep' ? (allDone ? 'キープ確認完了' : '欠品ありで確認完了') : 'ピッキング完了'}}
       </button>
     }
+    @if (siireNg) {
+      <button mat-flat-button color="warn" type="button" (click)="retrySiire()" [disabled]="busy"><mat-icon>move_to_inbox</mat-icon>仕入伝票を作る</button>
+    }
     @if (doc && (completed || allDone)) {
       <button mat-stroked-button type="button" (click)="next()"><mat-icon>qr_code_scanner</mat-icon>次の伝票</button>
     }

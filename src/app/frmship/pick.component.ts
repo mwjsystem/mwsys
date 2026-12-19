@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import type { IScannerControls } from '@zxing/browser';
 import { ShipService } from './ship.service';
 import { ShipDoc } from './ship-pdf.service';
+import { AutosiireService } from './../frmsiire/autosiire.service';
 import { JDST, shipNote } from './ship-forms';
 import { UserService } from './../services/user.service';
 import { BunruiService } from './../services/bunrui.service';
@@ -30,7 +31,8 @@ type PickDoc = ShipDoc & { jdstatus: string | null };
 
 /**
  * ピッキング（倉庫のスマホ）。出荷指示書の QR コードを読んで伝票を開き、商品の JAN バーコードを 1 個ずつ読んで確認する。
- * すべて確認できたら「ピッキング完了」で受注ステータスを「ピッキング済」にする。
+ * すべて確認できたら「ピッキング完了」で受注ステータスを「ピッキング済」にする。受発注の発注伝票で自動仕入処理が On のものは、
+ * このとき仕入伝票を自動で作る（autosiire.service）。
  * カメラは https（または localhost）でだけ使える。Bluetooth のバーコードリーダー（キーボード入力）でも読める。
  */
 @Component({
@@ -45,6 +47,7 @@ export class PickComponent implements AfterViewInit, OnDestroy {
   private bunsrv = inject(BunruiService);
   stfsrv = inject(StaffService);
   private shipsrv = inject(ShipService);
+  private autosrv = inject(AutosiireService);
   private route = inject(ActivatedRoute);
   private title = inject(Title);
   private cdRef = inject(ChangeDetectorRef);
@@ -68,6 +71,8 @@ export class PickComponent implements AfterViewInit, OnDestroy {
   busy = false;
   /** 完了した（または完了済の）とき */
   completed = false;
+  /** ピッキング済にしたあと、自動仕入処理で仕入伝票を作れなかった（もう一度作るボタンを出す） */
+  siireNg = false;
 
   private controls?: IScannerControls;
   private stream?: MediaStream;
@@ -139,6 +144,7 @@ export class PickComponent implements AfterViewInit, OnDestroy {
     this.busy = true;
     this.otherDenno = 0;
     this.completed = false;
+    this.siireNg = false;
     this.doc = undefined;
     this.items = [];
     this.show('伝票 ' + denno + ' を読み込んでいます…', 'info');
@@ -337,9 +343,14 @@ export class PickComponent implements AfterViewInit, OnDestroy {
         this.doc.jdstatus = short ? JDST.KEEP_SHORT : JDST.KEEP_OK;
         this.show((short ? '欠品' : 'キープ確認済') + 'にしました（伝票 ' + this.doc.denno + '）', short ? 'ng' : 'ok');
       } else {
-        await this.shipsrv.setPicked(this.doc.denno);
+        const first = await this.shipsrv.setPicked(this.doc.denno);
         this.doc.jdstatus = JDST.PICKED;
-        this.show('ピッキング完了にしました（伝票 ' + this.doc.denno + '）', 'ok');
+        this.completed = true;
+        if (first) {
+          await this.autoSiire('ピッキング完了にしました（伝票 ' + this.doc.denno + '）');
+        } else {
+          this.show('ピッキング完了にしました（伝票 ' + this.doc.denno + '）', 'ok');
+        }
       }
       this.completed = true;
       this.stop();
@@ -351,8 +362,36 @@ export class PickComponent implements AfterViewInit, OnDestroy {
     this.cdRef.detectChanges();
   }
 
+  /** 自動仕入処理: 受発注の発注伝票から仕入伝票を作り、結果を出す。作れなくてもピッキングは完了のまま */
+  private async autoSiire(head: string) {
+    const doc = this.doc!;
+    this.siireNg = false;
+    try {
+      const r = await this.autosrv.run(doc.denno, doc.lines);
+      this.show(head + (r.made.length ? '。仕入伝票 ' + r.made.map(m => m.denno).join('・') + ' を作りました' : '')
+        + (r.notes.length ? '。内勤に知らせてください：' + r.notes.join('、') : ''), r.notes.length ? 'ng' : 'ok');
+    } catch (e) {
+      this.siireNg = true;
+      this.show(head + '。仕入伝票は作れませんでした：' + (e as Error).message + '。「仕入伝票を作る」をもう一度押すか、内勤に知らせてください', 'ng');
+      console.log('error pick autosiire', e);
+    }
+  }
+
+  /** 作れなかった仕入伝票を、もう一度作る */
+  async retrySiire() {
+    if (!this.doc || this.busy) {
+      return;
+    }
+    this.busy = true;
+    this.cdRef.detectChanges();
+    await this.autoSiire('伝票 ' + this.doc.denno);
+    this.busy = false;
+    this.cdRef.detectChanges();
+  }
+
   /** 次の伝票（出荷指示書・キープ表の QR を読む） */
   next() {
+    this.siireNg = false;
     this.doc = undefined;
     this.items = [];
     this.denno = 0;

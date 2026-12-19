@@ -101,7 +101,8 @@
       </mat-form-field>
       <span class="ybtxt">{{form.value.day | jdate}}</span>
       <div class="mat-form-field mat-form-field-infix">
-        <mat-checkbox formControlName="autoproc">自動仕入処理</mat-checkbox>
+        <mat-checkbox formControlName="autoproc" matTooltipClass="ttips"
+          matTooltip="受注伝票に結び付いた発注は、倉庫でその受注のピッキングが完了したときに、仕入伝票を自動で作ります（受注伝票から自動で作った発注は On）。Off にすると、仕入登録で入庫します">自動仕入処理</mat-checkbox>
       </div>
       <mat-form-field style="width: 10em;">
         <mat-label>仕入先</mat-label>

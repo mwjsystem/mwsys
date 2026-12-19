@@ -19,6 +19,9 @@ export interface OpenLine {
   taxrate: string | null; mtax: string | null; spec: string | null; mmemo: string | null; yday: string | null; ydaykbn: string | null;
   inday: string | null; jdenno: number | null; unit: string | null;
 }
+/** 仕入伝票にする発注伝票 1 枚（recv = 入荷する数） */
+export interface SiireGroup { head: HatHead; lines: (OpenLine & { recv: number })[] }
+
 import gql from 'graphql-tag';
 import { Apollo } from 'apollo-angular';
 
@@ -191,6 +194,58 @@ export class SiimeiService {
       throw res.error ?? new Error('登録の結果がありません');
     }
     return res.data as InsSiidenResult;
+  }
+
+  /** 仕入明細の金額（原価 × 入荷する数） */
+  recvMoney(l: { genka: number; recv: number }): number {
+    return Math.round(Number(l.genka) * Number(l.recv) * 100) / 100;
+  }
+
+  /** 入荷する明細の合計と消費税（外税だけ。端数は切り捨て） */
+  recvTotal(lines: SiireGroup['lines']): { gtotal: number; tax: number } {
+    let gtotal = 0;
+    let tax = 0;
+    for (const l of lines) {
+      const m = this.recvMoney(l);
+      gtotal += m;
+      if (l.mtax == '0') {
+        tax += m * Number(l.taxrate ?? 0) / 100;
+      }
+    }
+    return { gtotal, tax: Math.floor(tax) };
+  }
+
+  /**
+   * 発注伝票ごとに、insSiiden に渡す仕入伝票・明細・在庫の入荷数を作る（仕入一括登録と、ピッキング完了の自動仕入処理）。
+   * first は最初の仕入伝票番号。groups の順に 1 ずつ増やす
+   */
+  buildSiire(first: number, groups: SiireGroup[], inday: string, tcode: (g: SiireGroup) => string, dmemo: (g: SiireGroup) => string):
+    { siiden: SiidenNew[]; siimei: SiimeiInput[]; zaiko: SiiZaiko[]; made: { denno: number; hdenno: number }[] } {
+    const now = new Date();
+    const by = this.usrsrv.staff?.code ?? '';
+    const id = this.usrsrv.compid;
+    const siiden: SiidenNew[] = [];
+    const siimei: SiimeiInput[] = [];
+    const zaiko: SiiZaiko[] = [];
+    const made: { denno: number; hdenno: number }[] = [];
+    groups.forEach((g, i) => {
+      const denno = first + i;
+      const t = this.recvTotal(g.lines);
+      siiden.push({
+        id, denno, vcode: g.head.vcode, scode: g.head.scode, tcode: tcode(g), inday, currency: g.head.currency,
+        dmemo: dmemo(g), gtotal: t.gtotal, tax: t.tax, total: t.gtotal + t.tax,
+        // 送料・手数料（空を許さない列。ここでは 0。必要なら仕入伝票の画面で直す）
+        soryo: 0, tesuu: 0,
+        created_at: now, created_by: by, updated_at: now, updated_by: by
+      } as unknown as SiidenNew);
+      g.lines.forEach((l, k) => siimei.push({
+        id, denno, line: k + 1, inday, scode: g.head.scode, gcode: l.gcode, suu: Number(l.recv), genka: l.genka, money: this.recvMoney(l),
+        taxrate: l.taxrate, mmemo: l.mmemo, spec: l.spec, hdenno: l.denno, hline: l.line, mtax: l.mtax
+      } as unknown as SiimeiInput));
+      zaiko.push(...this.hnyuOf(g.head.scode, inday, g.lines.map(l => ({ gcode: l.gcode, suu: Number(l.recv) }))));
+      made.push({ denno, hdenno: g.head.denno });
+    });
+    return { siiden, siimei, zaiko, made };
   }
 
   /** 削除の前に読み直す（キャッシュを使わない）。入荷チェック済か（chk_at）も読む */

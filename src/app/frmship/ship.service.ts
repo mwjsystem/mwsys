@@ -582,19 +582,26 @@ export class ShipService {
     return same ? current! : JDST.KEEP_CHANGED;
   }
 
-  /** 受注ステータスを「ピッキング済」にする */
-  async setPicked(denno: number): Promise<void> {
+  /**
+   * 受注ステータスを「ピッキング済」にする。ほかのスマホで先に完了していたら false
+   * （自動仕入処理を、完了した 1 台だけで動かすため。2 台が同時に作ると仕入が二重になる）
+   */
+  async setPicked(denno: number): Promise<boolean> {
     const Upd = gql`
-      mutation upd_picked($id: smallint!, $dno: Int!, $set: trjyuden_set_input!) {
-        update_trjyuden(where: {id: {_eq: $id}, denno: {_eq: $dno}}, _set: $set) { affected_rows }
+      mutation upd_picked($id: smallint!, $dno: Int!, $picked: String!, $set: trjyuden_set_input!) {
+        update_trjyuden(where: {id: {_eq: $id}, denno: {_eq: $dno}, _or: [{jdstatus: {_is_null: true}}, {jdstatus: {_neq: $picked}}]}, _set: $set) { affected_rows }
       }`;
-    await firstValueFrom(this.apollo.mutate({
+    const res = await firstValueFrom(this.apollo.mutate<{ update_trjyuden: { affected_rows: number } }>({
       mutation: Upd,
       variables: {
-        id: this.usrsrv.compid, dno: denno,
+        id: this.usrsrv.compid, dno: denno, picked: JDST.PICKED,
         set: { jdstatus: JDST.PICKED, pick_at: new Date(), pick_by: this.usrsrv.staff.code }
       }
     }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('更新の結果がありません');
+    }
+    return res.data.update_trjyuden.affected_rows > 0;
   }
 
   /** 納品書・出荷指示書の PDF（確認用。保存はしない） */

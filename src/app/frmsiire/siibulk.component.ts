@@ -16,7 +16,7 @@ import { VendsService } from './../mstvendor/vends.service';
 import { HatmeiService } from './../frmsupply/hatmei.service';
 import { HdnohelpComponent } from './../share/hdnohelp/hdnohelp.component';
 import { NyuhikService } from './../services/nyuhik.service';
-import { HatHead, OpenLine, SiidenNew, SiimeiInput, SiimeiService, SiiZaiko } from './siimei.service';
+import { HatHead, OpenLine, SiimeiService } from './siimei.service';
 
 /** 探して足す発注伝票の上限（多すぎると間違えて大量の仕入伝票を作りかねないため） */
 const MAX_FOUND = 50;
@@ -110,20 +110,11 @@ export class SiibulkComponent implements AfterViewInit {
   }
 
   money(l: BulkLine): number {
-    return Math.round(Number(l.genka) * Number(l.recv) * 100) / 100;
+    return this.smisrv.recvMoney(l);
   }
 
   groupTotal(g: BulkGroup): { gtotal: number; tax: number } {
-    let gtotal = 0;
-    let tax = 0;
-    for (const l of g.lines.filter(e => e.on && Number(e.recv) > 0)) {
-      const m = this.money(l);
-      gtotal += m;
-      if (l.mtax == '0') {
-        tax += m * Number(l.taxrate ?? 0) / 100;
-      }
-    }
-    return { gtotal, tax: Math.floor(tax) };
+    return this.smisrv.recvTotal(g.lines.filter(e => e.on && Number(e.recv) > 0));
   }
 
   hdennoHelp() {
@@ -243,31 +234,9 @@ export class SiibulkComponent implements AfterViewInit {
         throw new Error('仕入伝票番号を採番できませんでした');
       }
       const first = last - groups.length + 1;
-      const now = new Date();
-      const by = this.usrsrv.staff?.code ?? '';
-      const id = this.usrsrv.compid;
-      const heads: SiidenNew[] = [];
-      const meis: SiimeiInput[] = [];
-      const zaiko: SiiZaiko[] = [];
-      const made: { denno: number; hdenno: number }[] = [];
-      groups.forEach((g, i) => {
-        const denno = first + i;
-        const t = this.groupTotal(g);
-        const lines = g.lines.filter(l => l.on && Number(l.recv) > 0);
-        heads.push({
-          id, denno, vcode: g.head.vcode, scode: g.head.scode, tcode: this.tcode, inday: this.inday, currency: g.head.currency,
-          dmemo: '発注伝票' + g.head.denno + 'から一括登録', gtotal: t.gtotal, tax: t.tax, total: t.gtotal + t.tax,
-          // 送料・手数料（空を許さない列。一括登録では 0。必要なら仕入伝票の画面で直す）
-          soryo: 0, tesuu: 0,
-          created_at: now, created_by: by, updated_at: now, updated_by: by
-        } as unknown as SiidenNew);
-        lines.forEach((l, k) => meis.push({
-          id, denno, line: k + 1, inday: this.inday, scode: g.head.scode, gcode: l.gcode, suu: Number(l.recv), genka: l.genka, money: this.money(l),
-          taxrate: l.taxrate, mmemo: l.mmemo, spec: l.spec, hdenno: l.denno, hline: l.line, mtax: l.mtax
-        } as unknown as SiimeiInput));
-        zaiko.push(...this.smisrv.hnyuOf(g.head.scode, this.inday, lines.map(l => ({ gcode: l.gcode, suu: Number(l.recv) }))));
-        made.push({ denno, hdenno: g.head.denno });
-      });
+      const { siiden: heads, siimei: meis, zaiko, made } = this.smisrv.buildSiire(first,
+        groups.map(g => ({ head: g.head, lines: g.lines.filter(l => l.on && Number(l.recv) > 0) })), this.inday,
+        () => this.tcode, g => '発注伝票' + g.head.denno + 'から一括登録');
       await this.smisrv.insSiiden(heads, meis, zaiko);
       // 発注明細の入荷済の印・発注伝票の状況
       try {
