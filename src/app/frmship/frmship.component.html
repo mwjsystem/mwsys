@@ -156,6 +156,17 @@
             </select>
           </td>
         </ng-container>
+        <ng-container matColumnDef="smemo">
+          <th mat-header-cell *matHeaderCellDef>出荷指示書備考</th>
+          <!-- 出荷指示書備考（ヘッダ）と明細備考を、受注伝票を開かずに入れる -->
+          <td mat-cell *matCellDef="let row" style="min-width: 12em; max-width: 24em;">
+            <button mat-button type="button" class="memobtn" (click)="editMemo(row)" [disabled]="busy"
+              matTooltip="出荷指示書備考と明細備考を入れます（受注伝票に保存します）" matTooltipClass="ttips">
+              <mat-icon>edit_note</mat-icon>備考
+            </button>
+            <span style="font-size: 12px; white-space: pre-line;">{{row.smemo}}</span>
+          </td>
+        </ng-container>
         <ng-container matColumnDef="total">
           <th mat-header-cell *matHeaderCellDef class="i_num">合計</th>
           <td mat-cell *matCellDef="let row" class="i_num">{{row.total | number}}</td>

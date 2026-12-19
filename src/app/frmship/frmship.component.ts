@@ -3,6 +3,7 @@ import { FormGroup, FormBuilder, FormControl, FormsModule, ReactiveFormsModule }
 import { Title } from '@angular/platform-browser';
 import { ActivatedRoute, ParamMap } from '@angular/router';
 import { ShipService, ShipRow, ShipResult } from './ship.service';
+import { ShipmemoComponent } from './shipmemo.component';
 import { JDST, DenForm, findForm } from './ship-forms';
 import { PdfService } from './../services/pdf.service';
 import { UserService } from './../services/user.service';
@@ -11,6 +12,7 @@ import { OkuriService } from './../services/okuri.service';
 import { StaffService } from './../services/staff.service';
 import { NasService } from './../services/nas.service';
 import { MembsService } from './../mstmember/membs.service';
+import { MatDialog } from '@angular/material/dialog';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -45,6 +47,7 @@ export class FrmshipComponent implements OnInit, AfterViewInit {
     private memsrv = inject(MembsService);
     private shipsrv = inject(ShipService);
     private pdfsrv = inject(PdfService);
+    private dialog = inject(MatDialog);
     private fb = inject(FormBuilder);
     private title = inject(Title);
     private route = inject(ActivatedRoute);
@@ -62,7 +65,7 @@ export class FrmshipComponent implements OnInit, AfterViewInit {
     readonly JDST = JDST;
     /** 納品書タイプの様式（一覧の名前の表示用） */
     forms: DenForm[] = [];
-    columns = ['chk', 'denno', 'jdstatus', 'sday', 'mcode', 'ncode', 'hcode', 'okurisuu', 'buntype', 'total', 'okurino', 'shipdir'];
+    columns = ['chk', 'denno', 'jdstatus', 'sday', 'mcode', 'ncode', 'hcode', 'okurisuu', 'buntype', 'smemo', 'total', 'okurino', 'shipdir'];
 
     constructor() {
         this.title.setTitle('受注一覧・出荷指示(MWSystem)');
@@ -267,6 +270,23 @@ export class FrmshipComponent implements OnInit, AfterViewInit {
             this.usrsrv.toastErr('納品書タイプを変えられませんでした', (e as Error).message);
         }
         this.cdRef.detectChanges();
+    }
+
+    /** 備考の入力（出荷指示書備考と明細備考。受注伝票に保存する） */
+    editMemo(row: ShipRow) {
+        this.dialog.open<ShipmemoComponent, { denno: number }, { smemo: string }>(ShipmemoComponent, {
+            width: '860px', maxWidth: '96vw', data: { denno: row.denno }
+        }).afterClosed().subscribe(r => {
+            if (!r) {
+                return;
+            }
+            row.smemo = r.smemo;
+            this.usrsrv.toastSuc('伝票 ' + row.denno + ' の備考を保存しました');
+            if (row.jdstatus == JDST.FOLDER || row.jdstatus == JDST.PRINTED || row.jdstatus == JDST.PICKED) {
+                this.usrsrv.toastWar('作成済の出荷指示書には、変えた備考が入っていません。出荷指示フォルダを作り直してください');
+            }
+            this.cdRef.detectChanges();
+        });
     }
 
     formName(buntype: string | null): string {

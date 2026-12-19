@@ -53,6 +53,8 @@ export interface ShipDoc {
   keepFax?: boolean;
   dmemo: string;
   nmemo: string;
+  /** 出荷指示書備考。出荷指示書の注意書きだけに出す（納品書には出さない） */
+  smemo?: string;
   /** 金額（返品は負の値にしてある） */
   total: number;
   taxtotal: number;
@@ -444,7 +446,7 @@ export class ShipPdfService {
     const name = d.orderer.name + '　　様';
     const checker: TableCell[][] = CHECKERS.map(r => [r[0], '□ □', r[1], '□ □']);
     // 箱の中の注意書き（現行マクロと同じ条件）
-    const notes: string[] = [...lines(d.nmemo)];
+    const notes: string[] = [...lines(d.smemo ?? ''), ...lines(d.nmemo)];
     if (d.dokon) {
       notes.push(d.dokon);
     }

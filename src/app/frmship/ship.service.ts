@@ -37,6 +37,8 @@ export interface ShipRow {
   total: number | null;
   denku: number | null;
   keep: string | null;
+  /** 出荷指示書備考 */
+  smemo: string | null;
   /** 受注先の名前（顧客マスタ） */
   mname?: string;
   /** 納品先の名前（住所の宛名。無ければ納品先の顧客名） */
@@ -44,6 +46,12 @@ export interface ShipRow {
   /** 画面のチェック */
   chk?: boolean;
 }
+
+/** 備考の入力（受注一覧から）の明細 1 行 */
+export interface ShipMemoLine { line: number; gcode: string; gtext: string; suu: number; mmemo: string }
+
+/** 備考の入力（受注一覧から）: 出荷指示書備考（ヘッダ）と明細備考 */
+export interface ShipMemo { smemo: string; lines: ShipMemoLine[] }
 
 /** 受注一覧の絞り込み */
 export interface ShipFilter {
@@ -87,7 +95,7 @@ export interface ShipSave {
 interface JyudenQ {
   denno: number; mcode: string; ncode: string | null; nadr: number | null; iadr: number | null; buntype: string | null;
   day?: string | null; yday: string | null; sday: string | null; uday: string | null; hcode: string | null; okurisuu: number | null; okurino: string | null;
-  tcode: string | null; pcode: string | null; dmemo: string | null; nmemo: string | null; keep: string | null; cusden: string | null;
+  tcode: string | null; pcode: string | null; dmemo: string | null; nmemo: string | null; smemo: string | null; keep: string | null; cusden: string | null;
   total: number | null; taxtotal: number | null; gtotalzn: number | null; soryozn: number | null; tesuzn: number | null; nebikizn: number | null;
   total8: number | null; total10: number | null; denku: number | null; jdstatus: string | null; shipdir: string | null;
   hday: string | null; htime: string | number | null; omemo: string | null; daibiki: number | null; daibzei: number | null;
@@ -174,7 +182,7 @@ export class ShipService {
     const GetList = gql`
       query get_shiplist($where: trjyuden_bool_exp!) {
         trjyuden(where: $where, order_by: [{sday: asc}, {denno: asc}]) {
-          denno mcode ncode nadr buntype sday hday hcode okurisuu okurino tcode jdstatus shipdir ship_at print_at pick_at total denku keep
+          denno mcode ncode nadr buntype sday hday hcode okurisuu okurino tcode jdstatus shipdir ship_at print_at pick_at total denku keep smemo
         }
       }`;
     const { data } = await firstValueFrom(this.apollo.query<{ trjyuden: ShipRow[] }>({
@@ -232,6 +240,62 @@ export class ShipService {
     return buntype;
   }
 
+  /** 出荷指示書備考（ヘッダ）と明細備考を読む（受注一覧の備考の入力） */
+  async loadMemo(denno: number): Promise<ShipMemo> {
+    const Get = gql`
+      query get_shipmemo($id: smallint!, $dno: Int!) {
+        trjyuden(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { smemo }
+        trjyumei(where: {id: {_eq: $id}, denno: {_eq: $dno}, _or: [{del: {_is_null: true}}, {del: {_eq: false}}]}, order_by: {line: asc}) {
+          line gcode gtext suu mmemo
+        }
+      }`;
+    const { data } = await firstValueFrom(this.apollo.query<{
+      trjyuden: { smemo: string | null }[];
+      trjyumei: { line: number; gcode: string | null; gtext: string | null; suu: number | null; mmemo: string | null }[];
+    }>({ query: Get, fetchPolicy: 'network-only', variables: { id: this.usrsrv.compid, dno: denno } }));
+    if (!data?.trjyuden[0]) {
+      throw new Error('伝票がありません');
+    }
+    return {
+      smemo: data.trjyuden[0].smemo ?? '',
+      lines: data.trjyumei.map(l => ({ line: l.line, gcode: l.gcode ?? '', gtext: l.gtext ?? '', suu: Number(l.suu ?? 0), mmemo: l.mmemo ?? '' }))
+    };
+  }
+
+  /**
+   * 変えた備考だけを 1 トランザクションで保存する（smemo が null ならヘッダはそのまま）。
+   * 明細を変えないときは明細の更新を送らない（trjyumei の mmemo の更新の権限が無くても、ヘッダは保存できる）
+   */
+  async saveMemo(denno: number, smemo: string | null, lines: ShipMemoLine[]): Promise<void> {
+    const set: Record<string, unknown> = { updated_at: new Date(), updated_by: this.usrsrv.staff?.code ?? '' };
+    if (smemo != null) {
+      set['smemo'] = smemo;
+    }
+    const vars = { id: this.usrsrv.compid, dno: denno, set };
+    const Head = gql`
+      mutation set_ship_memo($id: smallint!, $dno: Int!, $set: trjyuden_set_input!) {
+        update_trjyuden(where: {id: {_eq: $id}, denno: {_eq: $dno}}, _set: $set) { affected_rows }
+      }`;
+    const HeadLines = gql`
+      mutation set_ship_memos($id: smallint!, $dno: Int!, $set: trjyuden_set_input!, $upd: [trjyumei_updates!]!) {
+        update_trjyuden(where: {id: {_eq: $id}, denno: {_eq: $dno}}, _set: $set) { affected_rows }
+        update_trjyumei_many(updates: $upd) { affected_rows }
+      }`;
+    const upd = lines.map(l => ({
+      where: { id: { _eq: vars.id }, denno: { _eq: denno }, line: { _eq: l.line }, ...(l.gcode ? { gcode: { _eq: l.gcode } } : {}) }, _set: { mmemo: l.mmemo }
+    }));
+    const res = await firstValueFrom(this.apollo.mutate<{ update_trjyumei_many?: { affected_rows: number }[] }>(
+      upd.length > 0 ? { mutation: HeadLines, variables: { ...vars, upd } } : { mutation: Head, variables: vars }));
+    if (res.error) {
+      throw new Error(res.error.message);
+    }
+    // 開いている間に受注伝票の行が変わっていると、その行には保存されない
+    const ng = lines.filter((l, i) => !res.data?.update_trjyumei_many?.[i]?.affected_rows);
+    if (ng.length > 0) {
+      throw new Error(ng.map(l => l.line).join('・') + ' 行目の明細備考は、受注伝票の行が変わったため保存されていません。開き直してください');
+    }
+  }
+
   /** 帳票を作るためのデータをまとめて読む */
   async load(dennos: number[]): Promise<ShipDoc[]> {
     const id = this.usrsrv.compid;
@@ -239,7 +303,7 @@ export class ShipService {
     const GetDoc = gql`
       query get_shipdoc($id: smallint!, $dnos: [Int!]!) {
         trjyuden(where: {id: {_eq: $id}, denno: {_in: $dnos}}) {
-          denno mcode ncode nadr iadr buntype day yday sday uday hcode okurisuu okurino tcode pcode dmemo nmemo keep cusden
+          denno mcode ncode nadr iadr buntype day yday sday uday hcode okurisuu okurino tcode pcode dmemo nmemo smemo keep cusden
           total taxtotal gtotalzn soryozn tesuzn nebikizn total8 total10 denku jdstatus shipdir
           hday htime omemo daibiki daibzei eidome eicode
         }
@@ -316,6 +380,7 @@ export class ShipService {
         keepFax: faxed.has(j.denno),
         dmemo: j.dmemo ?? '',
         nmemo: j.nmemo ?? '',
+        smemo: j.smemo ?? '',
         total: n(j.total),
         taxtotal: n(j.taxtotal),
         zeinuki: n(j.gtotalzn) + n(j.soryozn) + n(j.tesuzn) + n(j.nebikizn),
