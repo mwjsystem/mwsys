@@ -29,7 +29,7 @@ export interface RoyMaster { org: RoyOrg; items: RoyItem[]; mems: RoyMem[] }
 export interface RoyDen {
   denno: number; day: string | null; uday: string | null; sday: string | null; denku: number | null;
   mcode: string | null; scde: string | null; ncode: string | null; nadr: number | null;
-  daibunrui: string | null; chubunrui: string | null; pcode: string | null; tcode: string | null; bkcode: string | null;
+  daibunrui: string | null; chubunrui: string | null; pcode: string | null; tcode: string | null; tcode1: string | null; bkcode: string | null;
   dmemo: string | null; nmemo: string | null; cusden: string | null; smemo: string | null;
 }
 /** 受注明細（伝票つき） */
@@ -53,7 +53,7 @@ export interface RoyTanka { day: string; tanka2: number | null; tanka3: number |
 /** 商品（区分と単価の履歴） */
 export interface RoyGoods { gkbn: string | null; tankas: RoyTanka[] }
 
-const DEN_FIELDS = 'denno day uday sday denku mcode scde ncode nadr daibunrui chubunrui pcode tcode bkcode dmemo nmemo cusden smemo';
+const DEN_FIELDS = 'denno day uday sday denku mcode scde ncode nadr daibunrui chubunrui pcode tcode tcode1 bkcode dmemo nmemo cusden smemo';
 const ORG_FIELDS = 'org seq name dest dest2 regno bank bank2 tanto greet memo';
 const ITEM_FIELDS = 'grp seq name size color gcodes cond price price2 price3 price4 rate memo';
 const MEM_FIELDS = 'kind seq aseq mcode eda pcode name memo';

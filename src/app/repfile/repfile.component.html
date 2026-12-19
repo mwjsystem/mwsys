@@ -1,0 +1,117 @@
+<mat-toolbar color="primary" class="toolbar mat-elevation-z8">
+  <span>ファイル出力</span>
+</mat-toolbar>
+<div class="wrap">
+  <div class="left">
+    <mat-form-field class="find" subscriptSizing="dynamic">
+      <mat-label>番号・名前で探す</mat-label>
+      <input matInput [(ngModel)]="find" name="find" autocomplete="off">
+    </mat-form-field>
+    <div class="list">
+      @for (d of list; track d.code) {
+        <button type="button" class="item" [class.on]="d == def" (click)="select(d)" [disabled]="busy"><b>{{d.code}}</b><span>{{d.name}}</span></button>
+      } @empty {
+        <p class="desc">見つかりません</p>
+      }
+    </div>
+  </div>
+  <div class="right">
+    @if (def; as d) {
+      <h3>{{d.code}}　{{d.name}}</h3>
+      @for (f of fields; track f) {
+        <div class="cond">
+          @switch (f.type) {
+            @case ('date') {
+              <mat-form-field class="w10" subscriptSizing="dynamic">
+                <mat-label>{{f.label}}</mat-label>
+                <input matInput [matDatepicker]="p1" [(ngModel)]="f.dfrom" [name]="f.key + 1">
+                <mat-datepicker-toggle matSuffix [for]="p1"></mat-datepicker-toggle>
+                <mat-datepicker #p1></mat-datepicker>
+              </mat-form-field>
+              @if (f.mode == 1) {
+                <span>〜</span>
+                <mat-form-field class="w10" subscriptSizing="dynamic">
+                  <mat-label>{{f.label}}（まで）</mat-label>
+                  <input matInput [matDatepicker]="p2" [(ngModel)]="f.dto" [name]="f.key + 2">
+                  <mat-datepicker-toggle matSuffix [for]="p2"></mat-datepicker-toggle>
+                  <mat-datepicker #p2></mat-datepicker>
+                </mat-form-field>
+              }
+            }
+            @case ('select') {
+              <mat-form-field class="w20" subscriptSizing="dynamic">
+                <mat-label>{{f.label}}</mat-label>
+                <mat-select [(ngModel)]="f.from" [name]="f.key + 1" [panelClass]="'my-panel-class'">
+                  <mat-option value="">（すべて）</mat-option>
+                  @for (o of options(f.key); track $index) {
+                    <mat-option [value]="o.value">{{o.value}}　{{o.viewval}}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              @if (f.mode == 1) {
+                <span>〜</span>
+                <mat-form-field class="w20" subscriptSizing="dynamic">
+                  <mat-label>{{f.label}}（まで）</mat-label>
+                  <mat-select [(ngModel)]="f.to" [name]="f.key + 2" [panelClass]="'my-panel-class'">
+                    <mat-option value="">（すべて）</mat-option>
+                    @for (o of options(f.key); track $index) {
+                      <mat-option [value]="o.value">{{o.value}}　{{o.viewval}}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              }
+            }
+            @default {
+              <mat-form-field class="w14" subscriptSizing="dynamic">
+                <mat-label>{{f.label}}</mat-label>
+                <input matInput [(ngModel)]="f.from" [name]="f.key + 1" autocomplete="off">
+              </mat-form-field>
+              @if (f.mode == 1) {
+                <span>〜</span>
+                <mat-form-field class="w14" subscriptSizing="dynamic">
+                  <mat-label>{{f.label}}（まで）</mat-label>
+                  <input matInput [(ngModel)]="f.to" [name]="f.key + 2" autocomplete="off">
+                </mat-form-field>
+              }
+              @if (f.key == 'gcode') {
+                <span class="desc">「KU9*」のように * を付けると、その文字で始まる商品すべて</span>
+              }
+            }
+          }
+        </div>
+      }
+      <p class="desc">日付のほかは、空のままだと絞り込みません。</p>
+      <button mat-flat-button color="primary" type="button" (click)="run()" [disabled]="busy"><mat-icon>download</mat-icon>CSVを出す</button>
+      @if (msg) {
+        <p class="msg">{{msg}}</p>
+      }
+      @if (warn) {
+        <p class="warn">{{warn}}</p>
+      }
+      @if (error) {
+        <p class="err">{{error}}</p>
+      }
+      @if (preview.length > 0) {
+        <p class="desc">はじめの {{preview.length}} 行</p>
+        <div class="scroll">
+          <table class="tbl">
+            <tr>
+              @for (c of d.cols; track $index) {
+                <th>{{c[0]}}</th>
+              }
+            </tr>
+            @for (r of preview; track $index) {
+              <tr>
+                @for (v of r; track $index) {
+                  <td [class.num]="d.cols[$index][2] == 0">{{v}}</td>
+                }
+              </tr>
+            }
+          </table>
+        </div>
+      }
+    } @else {
+      <p class="desc">左の一覧から、出すファイルを選んでください。番号と中身は、現行（通販Pro）のファイル出力と同じです。</p>
+    }
+  </div>
+</div>

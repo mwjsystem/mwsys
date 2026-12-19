@@ -298,7 +298,7 @@ export async function enshin(c: RoyCtx): Promise<RoyResult> {
       widths(ws, [10, 10, 14, 26, 14, 34, 8, 9, 32, 32, 12, 11, 14, 14, 12]);
       const end = table(ws, 1, 1, ['伝票番号', '担当者コード', '担当者', '氏名', '商品コード', '商品名', '数量', '伝票区分', '伝票備考', '納品書備考', '仕入金額', '税抜単価',
         '税抜金額(返品ﾏｲﾅｽ)', '消費税金額(返品ﾏｲﾅｽ)', '売上日'],
-        lines.map(l => (r: number) => [l.denno, (l.den.tcode ?? '').trim(), c.staffName(l.den.tcode), names.get(l.den.mcode ?? '')?.fullname ?? '', l.gcode, l.gtext, l.suu * l.sign,
+        lines.map(l => (r: number) => [l.denno, (l.den.tcode1 ?? '').trim(), c.staffName(l.den.tcode1), names.get(l.den.mcode ?? '')?.fullname ?? '', l.gcode, l.gtext, l.suu * l.sign,
           l.sign < 0 ? '返品' : '受注', l.den.dmemo, l.den.nmemo, fx(`M${r}*${rateOf(l)}`, siire(l)), l.tanka, money(l), l.taxmoney * l.sign, md(l.den.uday)]),
         ['0', undefined, undefined, undefined, undefined, undefined, NUM, undefined, undefined, undefined, '#,##0.00', NUM, NUM, NUM]);
       const t = end + 1;
