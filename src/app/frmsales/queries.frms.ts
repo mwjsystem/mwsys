@@ -104,7 +104,7 @@ query get_nymat($id: smallint!,$gcd: String!){
     hatzn
     nymat
     matzn
-    mbiko
+    mbiko: mmemo
   }
 }`;
 // export const GetMast1 = gql`

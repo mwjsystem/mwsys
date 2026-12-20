@@ -117,7 +117,7 @@ export class TransService {
         denno
         line
         spec
-        mmemo
+        mbiko: mmemo
         suu
         trsiiden{
           tcode
@@ -130,7 +130,7 @@ export class TransService {
       movin:trmovden(where: {id: {_eq: $id}, gcode: {_eq: $gcd},trmovsub:{day: {_gt: $day,_lte: $today}, incode: {_eq: $scd}}}) {
         denno
         line
-        memo
+        mbiko: memo
         suu
         trmovsub {
           day
@@ -144,7 +144,7 @@ export class TransService {
       movout:trmovden(where: {id: {_eq: $id}, gcode: {_eq: $gcd},trmovsub:{day: {_gt: $day,_lte: $today}, outcode: {_eq: $scd}}}) {
         denno
         line
-        memo
+        mbiko: memo
         suu
         trmovsub {
           day
@@ -199,7 +199,7 @@ export class TransService {
       hatzn:vnymat(where: {id: {_eq: $id}, gcode: {_eq: $gcd}, hatzn: {_gt: 0},day: {_gt: $lyday }}) {
         denno
         line
-        mmemo
+        mbikou: mmemo
         yday
         ydaykbn
         hatzn

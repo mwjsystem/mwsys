@@ -138,7 +138,7 @@ export class HmeihelpComponent implements OnInit {
         ydaykbn
         suu
         hatzn
-        mbiko
+        mbiko: mmemo
         genka
         money
         spec

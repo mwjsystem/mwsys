@@ -59,17 +59,19 @@ export class JmzaitblComponent implements OnInit {
     let dialogConfig = new MatDialogConfig();
     dialogConfig.width = '100vw';
     dialogConfig.height = '98%';
-    this.apollo.watchQuery<NymatResult>({
+    // 割り当てで残りの数が変わるので、押すたびに読み直す
+    this.apollo.query<NymatResult>({
       query: Query.GetTran,
       variables: {
         id: this.usrsrv.compid,
         gcd: this.dataSource.data[i].gcode
       },
+      fetchPolicy: 'network-only'
     })
-      .valueChanges
-      .subscribe(({ data }) => {
-        // console.log(data);
+      .subscribe(({ data, error }) => {
         if (!data) {
+          console.log('error get_nymat', error);
+          this.usrsrv.toastErr('入荷予定', '読めませんでした');
           return;
         }
         const result = data as NymatResult;
