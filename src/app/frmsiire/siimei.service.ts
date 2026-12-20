@@ -272,7 +272,7 @@ export class SiimeiService {
    *  ・仕入明細・仕入伝票を消す
    *  ・在庫の入荷数（trzaiko.hnyu）を戻す
    *  ・この仕入で引き当てた受注明細（在庫種別 1・在庫状態詳細「仕入n」）のうち、まだ出荷していないもの（出荷日が空か今日より後）を
-   *    発注入荷待ち（在庫種別 8）に戻す（次の仕入で引き当て直す）
+   *    発注入荷待ち（在庫種別 8）に戻す（次の仕入で引き当て直す）。在庫の引当済を数える構成品（trjyumzai）の行も戻す
    *  ・操作ログに「仕入削除」を書く
    * 発注伝票の入荷済の印・状況は、呼んだあとに refreshHatden で直す（発注残が戻る）。s は削除の直前に読み直した伝票。
    * Hasura の権限（staff）: trsiiden の delete、tropelog の insert が要る
@@ -283,25 +283,50 @@ export class SiimeiService {
     const { zinit, zinc } = this.zaikoRows(this.hnyuOf(s.scode, s.inday as unknown as string, lines, -1));
     const log = delLogRow(id, EXTYPE_SIIRE, denno, s.vcode == null ? null : String(s.vcode), '仕入削除 仕入先=' + (s.vcode ?? '') + ' 倉庫=' + (s.scode ?? '')
       + ' 入荷日=' + String(s.inday ?? '').slice(0, 10) + ' 合計=' + (s.total ?? 0) + ' ' + delLogLines(lines), this.usrsrv.staff?.code);
+    const hiki = '仕入' + denno;
+    const today = this.usrsrv.formatDate(new Date());
+    const zais = await this.hikiZais(hiki, today);
+    const zdel = { id: { _eq: id }, _or: zais.map(z => ({ denno: { _eq: z.denno }, line: { _eq: z.line }, eda: { _eq: z.eda } })) };
+    const zins = zais.map(z => ({ ...z, id, spec: '8', spdet: null }));
     const Del = gql`
       mutation del_siiden($id: smallint!, $dno: Int!, $hiki: String!, $today: date!,
-        $zinit: [trzaiko_insert_input!]!, $zinc: [trzaiko_updates!]!, $log: tropelog_insert_input!) {
+        $zinit: [trzaiko_insert_input!]!, $zinc: [trzaiko_updates!]!, $log: tropelog_insert_input!,
+        $zdel: trjyumzai_bool_exp!, $zins: [trjyumzai_insert_input!]!) {
         delete_trsiimei(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { affected_rows }
         delete_trsiiden(where: {id: {_eq: $id}, denno: {_eq: $dno}}) { affected_rows }
         unhiki: update_trjyumei(where: {id: {_eq: $id}, spec: {_eq: "1"}, spdet: {_eq: $hiki},
           _or: [{sday: {_is_null: true}}, {sday: {_gt: $today}}]}, _set: {spec: "8", spdet: null}) { affected_rows }
+        delete_trjyumzai(where: $zdel) { affected_rows }
+        insert_trjyumzai(objects: $zins) { affected_rows }
         insert_trzaiko(objects: $zinit, on_conflict: {constraint: trzaiko_pkey, update_columns: []}) { affected_rows }
         update_trzaiko_many(updates: $zinc) { affected_rows }
         insert_tropelog_one(object: $log) { extype }
       }`;
     const res = await firstValueFrom(this.apollo.mutate<{ unhiki: mwI.AffectedRows }>({
       mutation: Del,
-      variables: { id, dno: denno, hiki: '仕入' + denno, today: this.usrsrv.formatDate(new Date()), zinit, zinc, log }
+      variables: { id, dno: denno, hiki, today, zinit, zinc, log, zdel, zins }
     }));
     if (res.error || !res.data) {
       throw res.error ?? new Error('削除の結果がありません');
     }
     return { unhiki: res.data.unhiki.affected_rows };
+  }
+
+  /** 仕入で引き当てた、まだ出荷していない受注明細の構成品（trjyumzai）の行 */
+  private async hikiZais(hiki: string, today: string): Promise<{ denno: number; line: number; eda: number; gcode: string; suu: number; genka: number | null }[]> {
+    const Get = gql`
+      query get_hikizai($id: smallint!, $hiki: String!, $today: date!) {
+        trjyumei(where: {id: {_eq: $id}, spec: {_eq: "1"}, spdet: {_eq: $hiki}, _or: [{sday: {_is_null: true}}, {sday: {_gt: $today}}]}) {
+          trjyumzais { denno line eda gcode suu genka }
+        }
+      }`;
+    const res = await firstValueFrom(this.apollo.query<{ trjyumei: { trjyumzais: { denno: number; line: number; eda: number; gcode: string; suu: number; genka: number | null }[] }[] }>({
+      query: Get, fetchPolicy: 'network-only', variables: { id: this.usrsrv.compid, hiki, today }
+    }));
+    if (res.error || !res.data) {
+      throw res.error ?? new Error('引き当てた受注明細を読めませんでした');
+    }
+    return res.data.trjyumei.flatMap(m => m.trjyumzais.map(z => ({ denno: z.denno, line: z.line, eda: z.eda, gcode: z.gcode, suu: z.suu, genka: z.genka })));
   }
 
   /** 仕入明細から在庫の入荷数（trzaiko.hnyu）の増減を作る。倉庫は仕入伝票の倉庫、日付は入荷日。sign = -1 は読み込んだときの分の取り消し */

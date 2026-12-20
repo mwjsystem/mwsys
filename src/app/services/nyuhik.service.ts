@@ -21,7 +21,9 @@ import { UserService } from './user.service';
  *
  * どちらも、明細の数量に足りないときは明細を分ける: 割り当てた分を新しい行にし、元の行は残りの数量で 8 のまま
  * （金額は新しい行を数量で計算し、元の行は元の金額からその分を引く。伝票の合計は変わらない）。
- * 受発注（発注明細に受注伝票番号がある）の発注・入荷、セット商品（数量区分 1）・構成品のある明細は対象にしない。
+ * 受発注（発注明細に受注伝票番号がある）の発注・入荷、セット商品（数量区分 1）・ほかの商品の構成品がある明細は対象にしない。
+ * 受注明細の構成品（trjyumzai）は、単品の商品でも自分自身が 1 行入っている（在庫の引当済はこの行の在庫種別で数える）。
+ * そのため、受注明細と同じ内容（数量・在庫種別・在庫状態詳細）に入れ直す。
  */
 
 /** 引き当てる入荷 1 行（仕入明細。変更のときは増えた分） */
@@ -49,7 +51,7 @@ interface JmeiRow {
   mmemo: string | null; spec: string | null; spdet: string | null; genka: number | null; scode: string | null; sday: string | null;
   tanka1: number | null; money: number | null; mtax: string | null; tgenka: number | null; taxmoney: number | null; taxrate: string | number | null;
   gskbn: string | null; currency: string | null;
-  trjyumzais: { eda: number }[];
+  trjyumzais: { gcode: string; genka: number | null }[];
 }
 interface JyudenRow { denno: number; trjyumeis: JmeiRow[]; lines: { line: number }[] }
 /** 候補 1 件。left = まだ割り当てていない数 */
@@ -221,7 +223,7 @@ export class NyuhikService {
           denno
           trjyumeis(where: $mw, order_by: {line: asc}) {
             line gcode gtext suu tanka toutmoney tinmoney mmemo spec spdet genka scode sday tanka1 money mtax tgenka taxmoney taxrate gskbn currency
-            trjyumzais { eda }
+            trjyumzais { gcode genka }
           }
           lines: trjyumeis { line }
         }
@@ -237,7 +239,8 @@ export class NyuhikService {
     for (const j of res.data.trjyuden) {
       maxLine.set(j.denno, Math.max(0, ...j.lines.map(x => Number(x.line))));
       for (const m of j.trjyumeis) {
-        if (m.trjyumzais.length > 0) {
+        // 単品の商品は、自分自身だけが構成品に入っている。ほかの商品が入っていればセット商品なので対象にしない
+        if (m.trjyumzais.some(z => z.gcode != m.gcode)) {
           continue;
         }
         const mt = LINK_RE.exec(m.spdet ?? '');
@@ -255,6 +258,9 @@ export class NyuhikService {
     maxLine: Map<number, number>): Promise<NyuhikResult[]> {
     const updates: object[] = [];
     const inserts: object[] = [];
+    // 構成品（自分自身の 1 行）: 割り当てた明細の分を消して、今の内容で入れ直す
+    const zdel: object[] = [];
+    const zins: object[] = [];
     const results: NyuhikResult[] = [];
     parts.forEach((ps, c) => {
       const m = c.m;
@@ -263,6 +269,13 @@ export class NyuhikService {
       // 元の行に残すもの: 残りがあれば残り（8 のまま）、無ければ最初の割り当て分
       const keep = c.left > 0 ? null : ps[0];
       const news = keep ? ps.slice(1) : ps;
+      const zai = (line: number, suu: number, set: Record<string, string>) => {
+        if (m.trjyumzais.length > 0) {
+          zins.push({ id, denno: c.denno, line, eda: 1, gcode: m.gcode, suu, genka: m.trjyumzais[0].genka, spec: m.spec, spdet: m.spdet, ...set });
+        }
+      };
+      zdel.push({ denno: { _eq: c.denno }, line: { _eq: m.line } });
+      zai(m.line, keep ? keep.q : c.left, keep ? keep.set : {});
       if (keep && news.length == 0) {
         updates.push({ where, _set: keep.set });
         results.push({ denno: c.denno, line: m.line, newLine: null, gcode: m.gcode, suu: keep.q, rest: 0, ...info(keep) });
@@ -279,6 +292,7 @@ export class NyuhikService {
           spec: m.spec, spdet: m.spdet, genka: m.genka, scode: m.scode, sday: m.sday, tanka1: m.tanka1, mtax: m.mtax, taxrate: m.taxrate,
           gskbn: m.gskbn, currency: m.currency, ...money, ...p.set
         });
+        zai(nl, p.q, p.set);
         results.push({ denno: c.denno, line: m.line, newLine: nl, gcode: m.gcode, suu: p.q, rest: c.left, ...info(p) });
       }
       updates.push({
@@ -300,11 +314,14 @@ export class NyuhikService {
       return [];
     }
     const Upd = gql`
-      mutation nyuhik_upd($upd: [trjyumei_updates!]!, $ins: [trjyumei_insert_input!]!) {
+      mutation nyuhik_upd($upd: [trjyumei_updates!]!, $ins: [trjyumei_insert_input!]!,
+        $zdel: trjyumzai_bool_exp!, $zins: [trjyumzai_insert_input!]!) {
         update_trjyumei_many(updates: $upd) { affected_rows }
         insert_trjyumei(objects: $ins) { affected_rows }
+        delete_trjyumzai(where: $zdel) { affected_rows }
+        insert_trjyumzai(objects: $zins) { affected_rows }
       }`;
-    const u = await firstValueFrom(this.apollo.mutate({ mutation: Upd, variables: { upd: updates, ins: inserts } }));
+    const u = await firstValueFrom(this.apollo.mutate({ mutation: Upd, variables: { upd: updates, ins: inserts, zdel: { id: { _eq: id }, _or: zdel }, zins } }));
     if (u.error) {
       throw u.error;
     }
