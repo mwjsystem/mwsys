@@ -12,10 +12,12 @@
 --   1. いまの新システムの顧客（id = comp）を mig_msmember_prev / mig_msmadr_prev に控える（毎回作り直す）
 --   2. msmadr・msmember を現行の CSV で上書き・追加し、CSV に無い住所・顧客を消す（洗い替え。伝票が指す顧客は残す）
 --   3. 現行に無い項目を補完する
---      a. 最新の受注伝票（受注先 = 顧客コード、取消・返品を除き、受注日・伝票番号の新しい順で 1 件）から
+--      a. 最新の受注伝票（受注先 = 顧客コード、取消・返品を除き、受注日・伝票番号の新しい順で 1 件。
+--         受注日が未来の伝票は入力間違いとみて、ほかに伝票が無いときだけ使う）から
 --           hcode 配送 / tcode 内勤担当 / jcode 受注方法 / shobunrui 小分類
 --           ntype  納品書タイプ      = 自分宛て（納品先 = 受注先）の最新の受注伝票の buntype
 --           tntype 直送納品書タイプ  = 別の納品先（直送）の最新の受注伝票の buntype
+--           pcode  入金予定          = 現行の顧客マスタが未設定（空か 0）の顧客だけ、入金予定のある最新の受注伝票の値（2026-12-20 ユーザー決定）
 --           gadr   納品先の初期値    = 最新の受注伝票が直送なら '2'、その他住所(nadr=1)なら '1'、それ以外 '0'
 --         受注伝票が無い顧客は、1 で控えた新システムの値（無ければ NULL / '0'）
 --      b. 受注伝票にも現行にも無い項目（webid・特別単価区分・mail5・時間帯・領収書宛名・メール対象・JAN・最終取引日）は
@@ -78,7 +80,7 @@ SELECT DISTINCT ON (trim(j.mcode))
        coalesce(nullif(trim(j.ncode), ''), trim(j.mcode)) <> trim(j.mcode) AS chokuso
   FROM trjyuden j
  WHERE j.id = :comp AND j.del IS NOT TRUE AND coalesce(j.denku, 0) = 0 AND j.mcode IS NOT NULL
- ORDER BY trim(j.mcode), j.day DESC, j.denno DESC;
+ ORDER BY trim(j.mcode), (j.day > current_date), j.day DESC, j.denno DESC;
 
 CREATE TEMP TABLE mig_lastbun ON COMMIT DROP AS
 SELECT DISTINCT ON (trim(j.mcode), (coalesce(nullif(trim(j.ncode), ''), trim(j.mcode)) <> trim(j.mcode)))
@@ -88,7 +90,15 @@ SELECT DISTINCT ON (trim(j.mcode), (coalesce(nullif(trim(j.ncode), ''), trim(j.m
   FROM trjyuden j
  WHERE j.id = :comp AND j.del IS NOT TRUE AND coalesce(j.denku, 0) = 0 AND j.mcode IS NOT NULL
    AND nullif(trim(j.buntype), '') IS NOT NULL
- ORDER BY trim(j.mcode), (coalesce(nullif(trim(j.ncode), ''), trim(j.mcode)) <> trim(j.mcode)), j.day DESC, j.denno DESC;
+ ORDER BY trim(j.mcode), (coalesce(nullif(trim(j.ncode), ''), trim(j.mcode)) <> trim(j.mcode)), (j.day > current_date), j.day DESC, j.denno DESC;
+
+-- 入金予定（0 は「未設定」なので、入っている伝票だけから取る）
+CREATE TEMP TABLE mig_lastpay ON COMMIT DROP AS
+SELECT DISTINCT ON (trim(j.mcode)) trim(j.mcode) AS mcode, trim(j.pcode) AS pcode
+  FROM trjyuden j
+ WHERE j.id = :comp AND j.del IS NOT TRUE AND coalesce(j.denku, 0) = 0 AND j.mcode IS NOT NULL
+   AND coalesce(trim(j.pcode), '') NOT IN ('', '0')
+ ORDER BY trim(j.mcode), (j.day > current_date), j.day DESC, j.denno DESC;
 
 INSERT INTO msmember (
     id, mcode, sei, mei, kana, tankakbn, mtax, pcode, hcode, daibunrui, chubunrui, tcode1, tcode, sptnkbn,
@@ -97,7 +107,8 @@ INSERT INTO msmember (
     mtgt1, mtgt2, mtgt3, mtgt4, mtgt5, jcode, gadr, jan, seikyuu)
 SELECT
     s.id, trim(s.mcode), coalesce(s.sei, 'dummy'), p.mei, s.kana,
-    coalesce(s.tankakbn, '1'), coalesce(s.mtax, '0'), s.pcode,
+    coalesce(s.tankakbn, '1'), coalesce(s.mtax, '0'),
+    CASE WHEN coalesce(trim(s.pcode), '') IN ('', '0') THEN coalesce(lp.pcode, s.pcode) ELSE s.pcode END,
     coalesce(l.hcode, p.hcode),
     s.daibunrui, s.chubunrui, s.tcode1,
     coalesce(l.tcode, p.tcode),
@@ -118,6 +129,7 @@ SELECT
   FROM mig_msmember s
   LEFT JOIN mig_msmember_prev p ON p.mcode = trim(s.mcode)
   LEFT JOIN mig_lastjyu l        ON l.mcode = trim(s.mcode)
+  LEFT JOIN mig_lastpay lp       ON lp.mcode = trim(s.mcode)
   LEFT JOIN mig_lastbun bs       ON bs.mcode = trim(s.mcode) AND NOT bs.chokuso
   LEFT JOIN mig_lastbun bc       ON bc.mcode = trim(s.mcode) AND bc.chokuso
  WHERE s.id = :comp
@@ -230,6 +242,10 @@ UNION ALL SELECT '住所 CSV / 移行後', (SELECT count(*) FROM mig_msmadr WHER
 UNION ALL SELECT '最新の受注伝票から補完した顧客', count(*)::text FROM msmember m WHERE m.id = :comp AND EXISTS (SELECT 1 FROM mig_lastjyu l WHERE l.mcode = m.mcode)
 UNION ALL SELECT '受注伝票の無い顧客（新システムの控えの値）', count(*)::text FROM msmember m WHERE m.id = :comp AND NOT EXISTS (SELECT 1 FROM mig_lastjyu l WHERE l.mcode = m.mcode)
 UNION ALL SELECT '内勤担当 tcode が空の顧客（取消を除く）', count(*)::text FROM msmember WHERE id = :comp AND NOT del AND nullif(trim(tcode), '') IS NULL
+UNION ALL SELECT '入金予定 pcode を受注伝票から補った顧客', count(*)::text
+  FROM msmember m JOIN mig_msmember s ON s.id = m.id AND trim(s.mcode) = m.mcode
+ WHERE m.id = :comp AND coalesce(trim(s.pcode), '') IN ('', '0') AND coalesce(trim(m.pcode), '') NOT IN ('', '0')
+UNION ALL SELECT '入金予定 pcode が未設定のままの顧客（取消を除く）', count(*)::text FROM msmember WHERE id = :comp AND NOT del AND coalesce(trim(pcode), '') IN ('', '0')
 UNION ALL SELECT '納品書タイプ ntype が空の顧客（取消を除く）', count(*)::text FROM msmember WHERE id = :comp AND NOT del AND nullif(trim(ntype), '') IS NULL
 UNION ALL SELECT '納品書タイプ ntype が帳票タイプマスタに無い（値:件数）', coalesce(string_agg(b || ':' || n, ', '), 'なし')
   FROM (SELECT m.ntype AS b, count(*) AS n FROM msmember m
