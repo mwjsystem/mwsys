@@ -125,7 +125,8 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
     this.form.addControl('base', new FormGroup({
       sei: new FormControl('', Validators.required),
       mei: new FormControl(''),
-      kana: new FormControl('', Validators.required),
+      // カナは必須にしない（現行と同じ。住所の郵便番号・都道府県・市区町村も。address.component.html）
+      kana: new FormControl(''),
       tankakbn: new FormControl('', Validators.required),
       pcode: new FormControl(''),
       hcode: new FormControl(''),
@@ -478,6 +479,12 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
     }
   }
 
+  /** その他住所を保存するか。郵便番号が空でも、登録済か、住所・電話・宛名のどれかが入っていれば保存する */
+  private hasAddr1(): boolean {
+    const v = this.addr1Form.value;
+    return this.flgadr1 == 2 || [v.zip, v.region, v.local, v.street, v.extend, v.extend2, v.tel, v.adrname].some(e => e != null && String(e).trim() != '');
+  }
+
   async save() {
     // console.log(this.form.get('base'), this.form.get('base').value);
     let member: MemberInput = {
@@ -540,7 +547,7 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
         this.addr0Form.patchValue({ dmemo: member.dmemo, memo: member.memo });
         this.children()[0].saveMadr(this.mcd, 0, this.mode);
         // console.log(this.form.get('addr1').value);
-        if (this.addr1Form.value.zip != null) {
+        if (this.hasAddr1()) {
           this.children()[1].saveMadr(this.mcd, 1, this.flgadr1);
         }
         this.usrsrv.toastSuc('顧客コード' + this.mcd + 'の変更を保存しました');
@@ -575,7 +582,7 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
         console.log('Insert_msmember', data);
         this.children()[0].saveMadr(this.mcd, 0, this.mode);
         // console.log(this.form.get('addr1').get('zip'),);
-        if (this.addr1Form.value.zip != null) {
+        if (this.hasAddr1()) {
           this.children()[1].saveMadr(this.mcd, 1, this.flgadr1);
         }
 
