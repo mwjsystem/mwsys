@@ -103,7 +103,8 @@ export class RakutenService {
   async resolve(orders: RakutenOrder[]): Promise<void> {
     const Get = gql`
       query get_rkt_master($id: smallint!, $gcodes: [String!]!, $cusdens: [String!]!, $bcode: String!) {
-        mshokuri(where: {id: {_eq: $id}}) { code name }
+        mshokuri(where: {id: {_eq: $id}}) { code name hscode }
+        mshktime(where: {id: {_eq: $id}}) { hscode code name }
         msgoods(where: {id: {_eq: $id}, gcode: {_in: $gcodes}}) {
           gcode gtext
           msggroup { gkbn }
@@ -112,7 +113,7 @@ export class RakutenService {
         trjyuden(where: {id: {_eq: $id}, cusden: {_in: $cusdens}, bcode: {_eq: $bcode}, _not: {del: {_eq: true}}}) { cusden denno }
       }`;
     const gcodes = [...new Set(orders.flatMap(o => o.lines.map(l => l.gcode)))];
-    const q = await this.query<{ mshokuri: { code: string; name: string }[]; msgoods: GoodsRow[]; trjyuden: { cusden: string; denno: number }[] }>(
+    const q = await this.query<{ mshokuri: { code: string; name: string; hscode: number | null }[]; mshktime: { hscode: number | null; code: string; name: string | null }[]; msgoods: GoodsRow[]; trjyuden: { cusden: string; denno: number }[] }>(
       Get, { id: this.usrsrv.compid, gcodes, cusdens: orders.map(o => o.cusden), bcode: RKT_BCODE });
     const hk = (name: string) => q.mshokuri.find(e => (e.name ?? '').replace(/[\s　]/g, '').includes(name))?.code ?? '';
     this.hcode = { moto: hk(HNAME_MOTO), dai: hk(HNAME_DAI) };
@@ -120,12 +121,28 @@ export class RakutenService {
       throw new Error('送り状マスタに「' + HNAME_MOTO + '」「' + HNAME_DAI + '」がありません');
     }
     const goods = new Map(q.msgoods.map(g => [g.gcode, g]));
+    // お届け時間帯 → 配送希望時間（送り状マスタの時間帯。楽天の 1214 などは、はじめの時刻 12 を時間コードにする）
+    const hsOf = (code: string) => q.mshokuri.find(e => e.code == code)?.hscode ?? null;
+    const timeOf = (csv: string, hcode: string): { code: string | null; err: string } => {
+      if (!csv) {
+        return { code: null, err: '' };
+      }
+      const code = /^\d{4}$/.test(csv) ? String(Number(csv.slice(0, 2))) : String(Number(csv));
+      const hs = hsOf(hcode);
+      return q.mshktime.some(e => e.hscode == hs && String(e.code).trim() == code)
+        ? { code, err: '' } : { code: null, err: 'お届け時間帯「' + csv + '」が送り状マスタの時間帯にありません' };
+    };
     const tels = await this.findByTel(orders.map(o => o.tel));
     for (const o of orders) {
       const done = q.trjyuden.find(e => e.cusden == o.cusden);
       if (done) {
         o.result = '登録済（伝票番号 ' + done.denno + '）';
         o.denno = done.denno;
+      }
+      const t = timeOf(o.htimeCsv, o.daibiki ? this.hcode.dai : this.hcode.moto);
+      o.htime = t.code;
+      if (t.err) {
+        o.err = [o.err, t.err].filter(e => e).join('／');
       }
       const hit = tels.get(digits(o.tel));
       o.mcode = hit ?? '';
@@ -247,7 +264,7 @@ export class RakutenService {
       return {
         id, denno, line: i + 1, scode: l.scode, gcode: l.gcode, gtext: nz(l.gtext), suu: l.suu, tanka: l.tanka, money: m.money,
         toutmoney: m.tout, tinmoney: m.tin, taxmoney: m.tax, taxrate: String(l.taxrate), mtax: l.mtax,
-        genka: l.genka, tgenka: Math.round(l.genka * l.suu), gskbn: st.gsk.get(l.gcode), del: false
+        genka: l.genka, tgenka: Math.round(l.genka * l.suu), gskbn: st.gsk.get(l.gcode), mmemo: nz(l.mmemo), del: false
       };
     });
     const mzai: object[] = [];
@@ -270,7 +287,7 @@ export class RakutenService {
       tcode: nz(tanto), tcode1: RKT_TCODE1, daibunrui: RKT_DAIBUNRUI, chubunrui: RKT_CHUBUNRUI,
       jcode: RKT_JCODE, pcode: o.pcode, bcode: RKT_BCODE, bkcode: RKT_BKCODE,
       hcode: o.daibiki ? this.hcode.dai : this.hcode.moto,
-      skbn: SKBN_URIAGE, yday, buntype,
+      skbn: SKBN_URIAGE, yday, buntype, hday: o.hday, htime: o.htime,
       nmemo: nz(nmemo), omemo: nz(o.okihai), cusden: o.cusden,
       gtotalzn, soryozn, tesuzn, nebikizn, taxtotal, total, total8, total10, genka,
       daibiki: o.daibiki ? total : 0, daibzei: o.daibiki ? taxIn(total, 10) : 0,

@@ -125,6 +125,12 @@ export class FrmrakutenComponent implements OnInit {
     return this.orders.filter(o => !o.denno && !o.mcode).length;
   }
 
+  /** お届け時間帯の表示（CSV の 1214 → 12-14時） */
+  timeName(o: RakutenOrder): string {
+    const t = o.htimeCsv;
+    return !t ? '' : t == '1' ? '午前中' : /^\d{4}$/.test(t) ? t.slice(0, 2) + '-' + t.slice(2) + '時' : t;
+  }
+
   money(l: RakutenOrder['lines'][number]): number {
     return lineMoney(l).tin;
   }

@@ -34,7 +34,7 @@
   <p class="msg">{{message}}</p>
 }
 @if (orders.length > 0) {
-  <p class="note">受注 {{orders.length | number}} 件・明細 {{lineCount | number}} 行（送料・代引手数料・ポイント利用を含む）。
+  <p class="note">受注 {{orders.length | number}} 件・明細 {{lineCount | number}} 行（送料・代引手数料・クーポン利用・ポイント利用を含む）。
     注文者は電話番号で顧客を探し（顧客の基本住所・その他住所の電話番号。別納先の電話番号は見ません）、見つからない {{newCount}} 件は新規に作ります（顧客コードを入れれば、その顧客にします）。
     送付先が注文者と違うときは納品先の住所にします。倉庫は ▶ で明細を開いて選べます。
     @if (diffCount > 0) {
@@ -46,7 +46,7 @@
       <thead>
         <tr>
           <th>注文番号</th><th>受注日</th><th>注文者</th><th>電話番号</th><th>顧客コード</th><th>送付先</th>
-          <th>支払方法</th><th>入金</th><th>置き配</th><th>請求金額</th><th>明細との差額</th><th>処理結果</th><th>伝票番号</th>
+          <th>支払方法</th><th>入金</th><th>配送希望</th><th>置き配</th><th>請求金額</th><th>明細との差額</th><th>処理結果</th><th>伝票番号</th>
         </tr>
       </thead>
       <tbody>
@@ -61,21 +61,21 @@
               }
             </td>
             <td>{{o.nsei == o.sei && o.nzip == o.zip ? '同じ' : o.nsei + ' ' + o.nzip}}</td>
-            <td>{{o.pay}}</td><td>{{o.pcode}}</td><td>{{o.okihai}}</td>
+            <td>{{o.pay}}</td><td>{{o.pcode}}</td><td>{{o.hday}} {{timeName(o)}}</td><td>{{o.okihai}}</td>
             <td class="num">{{o.seikyu | number:'1.0-0'}}</td>
             <td class="num">{{diff(o) != 0 ? (diff(o) | number:'1.0-0') : ''}}</td>
             <td>{{o.err ? 'エラー：' + o.err : o.result}}</td><td><app-denlink [denno]="o.denno" /></td>
           </tr>
           @if (isOpen(o)) {
             <tr class="det">
-              <td colspan="13">
+              <td colspan="14">
                 <div style="margin: 2px 0 4px;">
                   注文者：{{o.sei}}（{{o.kana}}）〒{{o.zip}} {{o.pref}}{{o.city}}{{o.addr}} {{o.tel}}<br>
                   送付先：{{o.nsei}}（{{o.nkana}}）〒{{o.nzip}} {{o.npref}}{{o.ncity}}{{o.naddr}} {{o.ntel}}
                 </div>
                 <table class="mei">
                   <thead>
-                    <tr><th>商品コード</th><th>商品名（商品マスタ）</th><th>数量</th><th>単価</th><th>金額（税込）</th><th>税</th><th>倉庫</th><th>楽天の商品名・選択肢</th></tr>
+                    <tr><th>商品コード</th><th>商品名（商品マスタ）</th><th>数量</th><th>単価</th><th>金額（税込）</th><th>税</th><th>倉庫</th><th>明細備考</th><th>楽天の商品名・選択肢</th></tr>
                   </thead>
                   <tbody>
                     @for (l of o.lines; track $index) {
@@ -90,6 +90,7 @@
                             }
                           </select>
                         </td>
+                        <td>{{l.mmemo}}</td>
                         <td style="font-size: 11px;">{{l.name}}{{l.option ? ' ／ ' + l.option : ''}}</td>
                       </tr>
                     }
