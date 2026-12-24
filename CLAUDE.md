@@ -13,7 +13,15 @@ Claude Code と開発の引き継ぎ先の人が最初に読むメモ。2026-12-
 | ログイン | Auth0（`mwjsystem.auth0.com`） | `src/environments/` |
 | 画像 | `https://mwjapan.sakura.ne.jp/mwjsys/` | さくら |
 
-Git のリモート: `origin` = `git@github.com:mwjsystem/mwsys.git`（master）、`heroku` = `https://git.heroku.com/mwjtables.git`。
+Git のリモートと反映のしかた:
+
+| 対象 | Heroku アプリ | 反映のしかた |
+|---|---|---|
+| 画面（staging） | `mwsys-stg` | このリポジトリで `git push origin master`（`git@github.com:mwjsystem/mwsys.git`）→ 自動デプロイ |
+| 画面（本番） | `mwsys` | Heroku のパイプラインで「Promote to production」 |
+| Hasura（API） | `mwjtables` | `graphql-engine-heroku/` の中で `git push heroku master`（`https://git.heroku.com/mwjtables.git`） |
+
+**`mwjtables` は Hasura 専用。このリポジトリ（画面）から push しない**（Hasura が画面のプログラムで置き換わり、API が止まるおそれがある）。
 
 ## フォルダ
 
