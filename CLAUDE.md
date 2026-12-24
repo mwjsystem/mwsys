@@ -23,7 +23,7 @@ Git のリモート: `origin` = `git@github.com:mwjsystem/mwsys.git`（master）
 - `batch/zaiko/` … Python のバッチ（在庫連携・抽出）。社内のバッチ用 PC のタスクスケジューラで動かす。環境変数は README 参照。
 - `batch/hatkankoku/` … 発注勧告 xlsm 用の VBA（Module1.bas、Shift_JIS）。
 - `graphql-engine-heroku/` … Hasura の Dockerfile。**別の Git リポジトリ**（origin は hasura 公式、push 先は heroku）。親の mwsys には中身が入らないので、移行時はフォルダごとコピーする。
-- `.playwright-mcp/` … 操作マニュアル動画の台本と録画スクリプト（`video/<名前>/rec.js`、読み替え表 `video/yomi.tsv`）。
+- `.playwright-mcp/` … 操作マニュアル動画の台本と録画スクリプト（`video/<名前>/rec.js`、読み替え表 `video/yomi.tsv`）。**Git に入っていない**（中の `.gitignore` で全部除外。約 1.2GB、ほとんどが録画）。
 - リポジトリの外の `../work/` … 作業資料（移行用 SQL、現行の Excel、マニュアル、`引継ぎ/mwsys-system-map.html` のシステム全体図など）。Git に入っていない。
 
 ## よく使うコマンド
@@ -58,7 +58,8 @@ psql -X -v schema=test -f db/<ファイル>.sql   # DB に SQL を流す（接�
 
 旧 PC でやること
 - [ ] `/mwjsys` で `git status`。未コミットの変更を commit・push（`.claude/launch.json` とこの `CLAUDE.md` も）。
-- [ ] `graphql-engine-heroku/` をフォルダごとコピー（GitHub に無い）。
+- [ ] `graphql-engine-heroku/` をフォルダごとコピー（GitHub に無い）。置き場所は **`src/` の中**（`~/projects/v16/src/graphql-engine-heroku`。clone すると空のフォルダがあるので、それと入れ替える）。
+- [ ] `.playwright-mcp/` をコピー（GitHub に無い。`src/` の中）。録画が要らなければ `video/` の台本・`yomi.tsv`・`make.ps1` だけでよい。
 - [ ] `../work/`、`../.mcp.json`、`../.claude/settings.local.json` をコピー。
 - [ ] Claude の会話と記憶 `%USERPROFILE%\.claude\projects\C--vagrant-v16-src`（約 660MB）と `C--vagrant-v16` をコピー。ログイン情報（`.credentials.json`・`.claude.json`）はコピーしない。
 - [ ] 運ぶのは USB か社内 NAS（会話や `.env` に秘密が入っていることがあるので、共有の SharePoint には置かない）。
@@ -70,6 +71,7 @@ psql -X -v schema=test -f db/<ファイル>.sql   # DB に SQL を流す（接�
 - [ ] psql: `sudo apt install postgresql-client`。Heroku の Postgres より古い版だと `pg_dump` が使えないので、サーバーの版（`select version();`）以上を PGDG のリポジトリから入れる。
 - [ ] Heroku CLI（`heroku login`）。
 - [ ] Claude Code を WSL に入れる（`curl -fsSL https://claude.ai/install.sh | bash`）→ `~/projects/v16/src` で `claude` してサインイン。
+- [ ] Claude の記憶: コピーした `C--vagrant-v16-src/memory/` を `~/.claude/projects/-home-<ユーザー>-projects-v16-src/memory/` に入れる（この CLAUDE.md が参照する移行の方針などが入っている）。
 - [ ] 会話を引き継ぐなら、コピーした `C--vagrant-v16-src` の中身を `~/.claude/projects/-home-<ユーザー>-projects-v16-src/` に入れて `claude --resume`（公式の手順ではない。古いパス `C:\vagrant\...` は会話の中に残る）。
 - [ ] 動画マニュアルを作るなら Windows 側に Node・ffmpeg（`winget install Gyan.FFmpeg`）・日本語音声 Haruka。
 - [ ] `batch/zaiko` を新 PC で動かすなら Windows 側に Python と `pip install -r requirements.txt`、環境変数 `MWSYS_*`、タスクスケジューラ登録。
