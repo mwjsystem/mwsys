@@ -65,7 +65,7 @@ psql -X -v schema=test -f db/<ファイル>.sql   # DB に SQL を流す（接�
 旧: `C:\vagrant\v16`（Vagrant。`./src` が VM の `/mwjsys`）→ 新: WSL の `~/projects/v16`（リポジトリは `~/projects/v16/src`）。新 PC へは Chrome リモートデスクトップで入る。
 
 旧 PC でやること
-- [ ] `/mwjsys` で `git status`。未コミットの変更を commit・push（`.claude/launch.json` とこの `CLAUDE.md` も）。
+- [x] `/mwjsys` で `git status`。未コミットの変更を commit・push（`.claude/launch.json` とこの `CLAUDE.md` も）。
 - [x] `graphql-engine-heroku/` をフォルダごとコピー（GitHub に無い）。置き場所は **`src/` の中**（`~/projects/v16/src/graphql-engine-heroku`。clone すると空のフォルダがあるので、それと入れ替える）。
 - [x] `.playwright-mcp/` をコピー（GitHub に無い。`src/` の中）。録画が要らなければ `video/` の台本・`yomi.tsv`・`make.ps1` だけでよい。
 - [x] `../work/`、`../.mcp.json`、`../.claude/settings.local.json` をコピー。
@@ -84,4 +84,4 @@ psql -X -v schema=test -f db/<ファイル>.sql   # DB に SQL を流す（接�
 - [ ] 動画マニュアルを作るなら Windows 側に Node・ffmpeg（`winget install Gyan.FFmpeg`）・日本語音声 Haruka（Haruka は確認済み。Node と ffmpeg は未導入）。
 - [ ] `batch/zaiko` を新 PC で動かすなら Windows 側に Python と `pip install -r requirements.txt`、環境変数 `MWSYS_*`、タスクスケジューラ登録。
 - [x] 確認（2026-12-25）: `http://localhost:4200` でログイン、本番ビルド、psql で test に接続、`git push` → staging へのデプロイ、`claude --resume`。
-- [ ] 旧 PC は `git status` を確かめてから `vagrant halt`（しばらく消さない）。
+- [x] 旧 PC は `git status` を確かめてから `vagrant halt`（2026-12-25 に停止。しばらく消さない。`vagrant destroy` は使わない）。
