@@ -38,7 +38,7 @@ Git のリモートと反映のしかた:
 
 ```bash
 npm ci
-npx ng serve --host 0.0.0.0        # http://<PC>:4200
+npx ng serve                       # http://localhost:4200（別 PC からは見られない。staging を使う）
 npm run build                      # 本番ビルド（dist/browser）
 psql -X -v schema=test -f db/<ファイル>.sql   # DB に SQL を流す（接続先は下記）
 ```
@@ -66,21 +66,22 @@ psql -X -v schema=test -f db/<ファイル>.sql   # DB に SQL を流す（接�
 
 旧 PC でやること
 - [ ] `/mwjsys` で `git status`。未コミットの変更を commit・push（`.claude/launch.json` とこの `CLAUDE.md` も）。
-- [ ] `graphql-engine-heroku/` をフォルダごとコピー（GitHub に無い）。置き場所は **`src/` の中**（`~/projects/v16/src/graphql-engine-heroku`。clone すると空のフォルダがあるので、それと入れ替える）。
-- [ ] `.playwright-mcp/` をコピー（GitHub に無い。`src/` の中）。録画が要らなければ `video/` の台本・`yomi.tsv`・`make.ps1` だけでよい。
-- [ ] `../work/`、`../.mcp.json`、`../.claude/settings.local.json` をコピー。
-- [ ] Claude の会話と記憶 `%USERPROFILE%\.claude\projects\C--vagrant-v16-src`（約 660MB）と `C--vagrant-v16` をコピー。ログイン情報（`.credentials.json`・`.claude.json`）はコピーしない。
-- [ ] 運ぶのは USB か社内 NAS（会話や `.env` に秘密が入っていることがあるので、共有の SharePoint には置かない）。
+- [x] `graphql-engine-heroku/` をフォルダごとコピー（GitHub に無い）。置き場所は **`src/` の中**（`~/projects/v16/src/graphql-engine-heroku`。clone すると空のフォルダがあるので、それと入れ替える）。
+- [x] `.playwright-mcp/` をコピー（GitHub に無い。`src/` の中）。録画が要らなければ `video/` の台本・`yomi.tsv`・`make.ps1` だけでよい。
+- [x] `../work/`、`../.mcp.json`、`../.claude/settings.local.json` をコピー。
+- [x] Claude の会話と記憶 `%USERPROFILE%\.claude\projects\C--vagrant-v16-src`（約 660MB）と `C--vagrant-v16` をコピー。ログイン情報（`.credentials.json`・`.claude.json`）はコピーしない。
+- [x] 運ぶのは USB か社内 NAS（会話や `.env` に秘密が入っていることがあるので、共有の SharePoint には置かない）。
 
 新 PC でやること
-- [ ] BIOS で SVM を有効 → `wsl --install -d Ubuntu-24.04`。`%USERPROFILE%\.wslconfig` に `memory=8GB` と `networkingMode=mirrored`。
-- [ ] WSL に nvm → Node 24、`git`、SSH 鍵（GitHub に登録）。`git clone git@github.com:mwjsystem/mwsys.git ~/projects/v16/src` → `npm ci`。
-- [ ] Vagrant で転送していたポート（4200・2020・3000・4000・4202・8080・5432）は、mirrored なら WSL でそのまま使える。LAN から見るなら Windows ファイアウォールで開ける。
-- [ ] psql: `sudo apt install postgresql-client`。Heroku の Postgres より古い版だと `pg_dump` が使えないので、サーバーの版（`select version();`）以上を PGDG のリポジトリから入れる。
-- [ ] Heroku CLI（`heroku login`）。
-- [ ] Claude Code を WSL に入れる（`curl -fsSL https://claude.ai/install.sh | bash`）→ `~/projects/v16/src` で `claude` してサインイン。
-- [ ] Claude の記憶: コピーした `C--vagrant-v16-src/memory/` を `~/.claude/projects/-home-<ユーザー>-projects-v16-src/memory/` に入れる（この CLAUDE.md が参照する移行の方針などが入っている）。
-- [ ] 会話を引き継ぐなら、コピーした `C--vagrant-v16-src` の中身を `~/.claude/projects/-home-<ユーザー>-projects-v16-src/` に入れて `claude --resume`（公式の手順ではない。古いパス `C:\vagrant\...` は会話の中に残る）。
-- [ ] 動画マニュアルを作るなら Windows 側に Node・ffmpeg（`winget install Gyan.FFmpeg`）・日本語音声 Haruka。
+- [x] BIOS で SVM を有効 → `wsl --install -d Ubuntu-24.04`。`%USERPROFILE%\.wslconfig` に `memory=8GB` と `networkingMode=mirrored`。
+- [x] WSL に nvm → Node 24、`git`、SSH 鍵（GitHub に登録）。`git clone git@github.com:mwjsystem/mwsys.git ~/projects/v16/src` → `npm ci`。
+- [x] Vagrant で転送していたポート（4200・2020・3000・4000・4202・8080・5432）は、mirrored なら WSL でそのまま使える。**別 PC から `http://<新PC>:4200` を開いても画面は真っ白になる**（Auth0 が `https` か `localhost` でしか動かないため）。開発中の画面はこの PC の `http://localhost:4200` で、別 PC・スマホからは staging（`https://mwsys-stg-d7786a54f213.herokuapp.com`）で見る。
+- [x] psql: `sudo apt install postgresql-client`。Heroku の Postgres より古い版だと `pg_dump` が使えないので、サーバーの版（`select version();`）以上を PGDG のリポジトリから入れる。
+- [x] Heroku CLI（`heroku login`）。
+- [x] Claude Code を WSL に入れる（`curl -fsSL https://claude.ai/install.sh | bash`）→ `~/projects/v16/src` で `claude` してサインイン。
+- [x] Claude の記憶: コピーした `C--vagrant-v16-src/memory/` を `~/.claude/projects/-home-<ユーザー>-projects-v16-src/memory/` に入れる（この CLAUDE.md が参照する移行の方針などが入っている）。
+- [x] 会話を引き継ぐなら、コピーした `C--vagrant-v16-src` の中身を `~/.claude/projects/-home-<ユーザー>-projects-v16-src/` に入れて `claude --resume`（公式の手順ではない。古いパス `C:\vagrant\...` は会話の中に残る）。
+- [ ] 動画マニュアルを作るなら Windows 側に Node・ffmpeg（`winget install Gyan.FFmpeg`）・日本語音声 Haruka（Haruka は確認済み。Node と ffmpeg は未導入）。
 - [ ] `batch/zaiko` を新 PC で動かすなら Windows 側に Python と `pip install -r requirements.txt`、環境変数 `MWSYS_*`、タスクスケジューラ登録。
-- [ ] 確認: LAN の別 PC から `http://<新PC>:4200`、psql で test に接続、`git push`、`claude --resume`。済んだら旧 PC は `vagrant halt`（しばらく消さない）。
+- [x] 確認（2026-12-25）: `http://localhost:4200` でログイン、本番ビルド、psql で test に接続、`git push` → staging へのデプロイ、`claude --resume`。
+- [ ] 旧 PC は `git status` を確かめてから `vagrant halt`（しばらく消さない）。
