@@ -389,7 +389,7 @@
   <div class="grid grid-cols-1 gap-2">
     <mat-form-field style="width: 8em;">
       <mat-label>配送方法</mat-label>
-      <mat-select #msel6 tabIndex="16" formControlName="hcode" (selectionChange)="selHcd($event.value)" [panelClass]="'my-panel-class'"
+      <mat-select #msel6 tabIndex="16" formControlName="hcode" [panelClass]="'my-panel-class'"
         (keydown.enter)="msel6.close()">
         <mat-option>選択削除</mat-option>
         @for (sval of okrsrv.hokuri; track sval) {
@@ -477,6 +477,11 @@
     <mat-form-field appearance="outline" class="mwj-field mwj-memo w-full">
       <mat-label>伝票備考</mat-label>
       <textarea matInput id="txt1" [rows]="getRows('dmemo')" formControlName="dmemo"></textarea>
+      @if (form.get('dmemo')?.enabled) {
+        <button mat-icon-button matSuffix type="button" tabindex="-1" (click)="pickTeikei()" matTooltip="定型文から選ぶ" aria-label="伝票備考の定型文から選ぶ">
+          <mat-icon>playlist_add</mat-icon>
+        </button>
+      }
     </mat-form-field>
     <mat-form-field appearance="outline" class="mwj-field mwj-memo w-full">
       <mat-label>納品書備考</mat-label>

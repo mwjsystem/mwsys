@@ -35,6 +35,7 @@ import { ClosedayService } from './../services/closeday.service';
 import { AutoOrders } from './../frmsupply/hatmei.service';
 import { taxIn } from './../frmrakuten/rakuten-parse';
 import { DenprintComponent, DenprintData } from './denprint.component';
+import { TeikeiComponent, appendLines } from './teikei.component';
 import { MoveSuggestService, MovesuggestComponent, MovesuggestData, MoveCandidate, ShortRow } from './movesuggest.component';
 import { MatToolbar } from '@angular/material/toolbar';
 import { MatButton, MatIconButton } from '@angular/material/button';
@@ -124,7 +125,8 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
   ];
   /** 表示中の伝票番号（別の伝票を開いたら、キープ表の案内を消す） */
   private shownDenno = 0;
-  hktval: mwI.Sval[] = [];
+  /** 配送希望時間の候補。画面が使うたびに、いまの配送方法と読み込んだマスタに合っているかを確かめる（hktval） */
+  private hktCache: { hcode: string | null; hktime: mwI.Hktime[]; hscode?: number; vals: mwI.Sval[] } = { hcode: null, hktime: [], vals: [] };
   rows: FormArray = this.fb.array([]);
   getden!: number;
   gdsttl: number = 0;
@@ -339,19 +341,23 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
     }
   }
 
-  selHcd(value: string) {
-    const i: number = this.okrsrv.hokuri.findIndex(obj => obj.code == value);
-    if (i > -1) {
-      this.hktval = [];
-      for (let j = 0; j < this.okrsrv.hktime.length; j++) {
-        if (this.okrsrv.hktime[j].hscode == this.okrsrv.hokuri[i].hscode) {
-          let sval: mwI.Sval = { value: this.okrsrv.hktime[j].code, viewval: this.okrsrv.hktime[j].name };
-          this.hktval.push(sval);
-        }
-      }
-    } else {
-      this.hktval = [];
+  /**
+   * 配送希望時間の候補（伝票の配送方法の配送業者の時間帯）。
+   * 配送方法は、選んだときだけでなく、伝票の読み込み・参照登録・顧客の初期値でも変わり、マスタが後から届くこともあるので、
+   * 変わったときに呼ぶのではなく、配送方法とマスタから求める（同じなら前の結果を返す）
+   */
+  get hktval(): mwI.Sval[] {
+    const hcode: string | null = this.ctl.hcode.value;
+    const hktime = this.okrsrv.hktime;
+    const hscode = this.okrsrv.hokuri.find(e => e.code == hcode)?.hscode;
+    const c = this.hktCache;
+    if (c.hcode !== hcode || c.hktime !== hktime || c.hscode !== hscode) {
+      this.hktCache = {
+        hcode, hktime, hscode,
+        vals: hscode == null ? [] : hktime.filter(e => e.hscode == hscode).map(e => ({ value: e.code, viewval: e.name }))
+      };
     }
+    return this.hktCache.vals;
   }
 
   /** 合計金額に関わる明細の内容。読み込み後の再計算（端数など）と、明細を変えたことを区別する */
@@ -523,6 +529,19 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
       return;
     }
     this.usrsrv.openMst('frmship', String(this.jmisrv.denno));
+  }
+
+  /** 伝票備考に、定型文（分類マスタの dmemo）を選んで足す */
+  async pickTeikei(): Promise<void> {
+    const list = (await this.bunsrv.qryBunrui())['dmemo'] ?? [];
+    this.dialog.open<TeikeiComponent, mwI.Sval[], string[]>(TeikeiComponent, { width: '560px', maxWidth: '95vw', data: list })
+      .afterClosed().subscribe(lines => {
+        if (lines?.length && this.ctl.dmemo.enabled) {
+          this.ctl.dmemo.setValue(appendLines(this.ctl.dmemo.value, lines));
+          this.ctl.dmemo.markAsDirty();
+          this.cdRef.detectChanges();
+        }
+      });
   }
 
   getRows(fldnm: JyudenField): number {
@@ -957,7 +976,6 @@ export class FrmsalesComponent extends BeforeunloadBase implements OnInit, After
             } else if (member.gadr == "2") {
               this.ctl.buntype.setValue(member.tntype);
             }
-            this.selHcd(member.hcode);
             let i: number = this.okrsrv.hokuri.findIndex(obj => obj.code == member.hcode);
             if (i > -1) {
               // console.log(this.okrsrv.hokuri[i].hscode, member.htime);
