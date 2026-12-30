@@ -41,7 +41,7 @@ interface UpdMemberResult { update_msmember: mwI.AffectedRows }
 /** ins_member ミューテーションの結果 */
 interface InsMemberResult { insert_msmember: mwI.AffectedRows }
 /** 保存時に顧客（msmember）へ渡す値。新規登録では created_at / created_by が付く */
-type MemberInput = Pick<mwI.Member, 'mcode' | 'sei' | 'mei' | 'kana' | 'tankakbn' | 'mail' | 'mail2' | 'mail3' | 'mail4' | 'mail5' | 'torikbn' | 'sime' | 'site' | 'inday' | 'pcode' | 'hcode' | 'htime' | 'jcode' | 'mtax' | 'sscode' | 'tcode1' | 'tcode' | 'del' | 'dmemo' | 'sptnkbn' | 'chubunrui' | 'shobunrui' | 'ntype' | 'tntype' | 'webid' | 'ryoate' | 'mtgt1' | 'mtgt2' | 'mtgt3' | 'mtgt4' | 'mtgt5' | 'gadr' | 'updated_at' | 'updated_by'> & {
+type MemberInput = Pick<mwI.Member, 'mcode' | 'sei' | 'mei' | 'kana' | 'tankakbn' | 'mail' | 'mail2' | 'mail3' | 'mail4' | 'mail5' | 'torikbn' | 'sime' | 'site' | 'inday' | 'pcode' | 'hcode' | 'htime' | 'jcode' | 'mtax' | 'sscode' | 'tcode1' | 'tcode' | 'del' | 'dmemo' | 'sptnkbn' | 'chubunrui' | 'shobunrui' | 'ntype' | 'tntype' | 'webid' | 'ryoate' | 'daihyo' | 'tanto' | 'mtgt1' | 'mtgt2' | 'mtgt3' | 'mtgt4' | 'mtgt5' | 'gadr' | 'updated_at' | 'updated_by'> & {
   id: number;
   scde: string;
   memo: string;
@@ -51,7 +51,7 @@ type MemberInput = Pick<mwI.Member, 'mcode' | 'sei' | 'mei' | 'kana' | 'tankakbn
   created_by?: string;
 };
 /** 顧客の基本項目（base グループ）の項目名 */
-type BaseField = 'sei' | 'mei' | 'kana' | 'tankakbn' | 'pcode' | 'hcode' | 'jcode' | 'mtax' | 'daibunrui' | 'chubunrui' | 'shobunrui' | 'tcode1' | 'tcode' | 'sptnkbn' | 'htime' | 'ntype' | 'tntype' | 'webid' | 'ryoate' | 'del' | 'dmemo' | 'jan' | 'memo' | 'torikbn' | 'sime' | 'site' | 'inday' | 'scde' | 'sscode' | 'mail' | 'mail2' | 'mail3' | 'mail4' | 'mail5' | 'mtgt1' | 'mtgt2' | 'mtgt3' | 'mtgt4' | 'mtgt5' | 'gadr';
+type BaseField = 'sei' | 'mei' | 'kana' | 'tankakbn' | 'pcode' | 'hcode' | 'jcode' | 'mtax' | 'daibunrui' | 'chubunrui' | 'shobunrui' | 'tcode1' | 'tcode' | 'sptnkbn' | 'htime' | 'ntype' | 'tntype' | 'webid' | 'ryoate' | 'daihyo' | 'tanto' | 'del' | 'dmemo' | 'jan' | 'memo' | 'torikbn' | 'sime' | 'site' | 'inday' | 'scde' | 'sscode' | 'mail' | 'mail2' | 'mail3' | 'mail4' | 'mail5' | 'mtgt1' | 'mtgt2' | 'mtgt3' | 'mtgt4' | 'mtgt5' | 'gadr';
 class Sval {
   value!: string;
   viewval!: string;
@@ -144,6 +144,8 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
       tntype: new FormControl(''),
       webid: new FormControl(''),
       ryoate: new FormControl(''),
+      daihyo: new FormControl(''),
+      tanto: new FormControl(''),
       del: new FormControl(''),
       dmemo: new FormControl(''),
       jan: new FormControl(''),
@@ -523,6 +525,8 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
       tntype: this.usrsrv.editFrmval(this.baseForm, 'tntype'),
       webid: this.usrsrv.editFrmval(this.baseForm, 'webid'),
       ryoate: this.usrsrv.editFrmval(this.baseForm, 'ryoate'),
+      daihyo: this.usrsrv.editFrmval(this.baseForm, 'daihyo'),
+      tanto: this.usrsrv.editFrmval(this.baseForm, 'tanto'),
       mtgt1: this.baseForm.value.mtgt1,
       mtgt2: this.baseForm.value.mtgt2,
       mtgt3: this.baseForm.value.mtgt3,

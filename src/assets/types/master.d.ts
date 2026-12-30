@@ -170,6 +170,8 @@ declare namespace mwI {
     tntype: string;
     webid: string;
     ryoate: string;
+    daihyo: string;
+    tanto: string;
     mtgt1: boolean;
     mtgt2: boolean;
     mtgt3: boolean;

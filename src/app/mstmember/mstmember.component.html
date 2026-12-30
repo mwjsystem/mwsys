@@ -256,6 +256,14 @@
           <input tabIndex="20" matInput formControlName="ryoate">
         </mat-form-field>
         <mat-form-field>
+          <mat-label>代表者名</mat-label>
+          <input tabIndex="20" matInput formControlName="daihyo" maxlength="60">
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>ご担当者</mat-label>
+          <input tabIndex="20" matInput formControlName="tanto" maxlength="60">
+        </mat-form-field>
+        <mat-form-field>
           <mat-label>janシール</mat-label>
           <mat-select formControlName="jan" [panelClass]="'my-panel-class'">
             @for (sval of bunsrv.kbn['jan']; track sval) {

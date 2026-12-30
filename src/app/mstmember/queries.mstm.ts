@@ -83,6 +83,8 @@ query get_member($id: smallint!,$mcd:String!) {
     tntype
     webid
     ryoate
+    daihyo
+    tanto
     mtgt1
     mtgt2
     mtgt3
