@@ -4,7 +4,9 @@
 --   旧 member.sql との違い:
 --     ・最新の受注伝票から取っていた 配送(hcode)・内勤担当(tcode)・帳票タイプ(ntype)・受注区分(jcode) は
 --       ここでは出さない。新システムに入れた受注伝票から 03_member.sql で補完する（受注先＝顧客コードで最新）
---     ・請求書区分 seikyuu を最後に追加（20261028_invoice_pdf.sql の注記どおり）
+--     ・請求書区分 seikyuu を追加（20261028_invoice_pdf.sql の注記どおり）
+--     ・フリー項目を分ける（2026-12-30）: 得意先名２ fmemo1 → memo、代表者名 fmemo2 → daihyo、ご担当者 fmemo3 → tanto
+--       （前は 3 つをつないで memo に入れていた。列が 2 つ増えたので、前の CSV は使えない）
 -- =====================================================================
 select
     m.id                                   "id"
@@ -24,7 +26,7 @@ select
         else 'false'
       end                                  "del"
     , concat(concat(nvl2(m.bikou1, concat(m.bikou1, '／'), ''), nvl2(m.bikou2, concat(m.bikou2, '／'), '')), m.bikou3) "dmemo"
-    , concat(concat(m.fmemo1, m.fmemo2), m.fmemo3) "memo"
+    , trim(m.fmemo1)                       "memo"
     , case m.torikbn when 1 then 'true' else 'false' end "torikbn"
     , m.sime                               "sime"
     , m.site                               "site"
@@ -36,6 +38,8 @@ select
     , ma3.mail                             "mail3"
     , ma4.mail                             "mail4"
     , m.seikyuu                            "seikyuu"
+    , trim(m.fmemo2)                       "daihyo"
+    , trim(m.fmemo3)                       "tanto"
 from
     member m
     left outer join memmail ma  on m.id = ma.id  and m.code = ma.code  and ma.eda = 1

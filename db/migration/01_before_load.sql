@@ -50,8 +50,11 @@ CREATE TABLE IF NOT EXISTS mig_msmember (
     id smallint, mcode text, sei text, kana text, tankakbn text, mtax text, pcode text,
     daibunrui text, chubunrui text, tcode1 text, del boolean, dmemo text, memo text, torikbn boolean,
     sime smallint, site text, inday smallint, scde text, sscode text,
-    mail text, mail2 text, mail3 text, mail4 text, seikyuu smallint
+    mail text, mail2 text, mail3 text, mail4 text, seikyuu smallint,
+    daihyo text, tanto text
 );
+-- 前のリハーサルで作った表には列が無いので足す（2026-12-30）
+ALTER TABLE mig_msmember ADD COLUMN IF NOT EXISTS daihyo text, ADD COLUMN IF NOT EXISTS tanto text;
 COMMENT ON TABLE mig_msmember IS 'データ移行用: 現行の顧客マスタ CSV（03_member.sql で msmember へ洗い替え）';
 TRUNCATE mig_msmember;
 

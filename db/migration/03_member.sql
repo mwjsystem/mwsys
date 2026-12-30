@@ -56,6 +56,16 @@ BEGIN
 END
 $$;
 
+-- 代表者名・ご担当者の列があるか（無ければ、分かるように止める）
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'msmember' AND column_name IN ('daihyo', 'tanto')) < 2 THEN
+    RAISE EXCEPTION '%.msmember に daihyo・tanto の列がありません（db/20261230_member_daihyo_tanto.sql を先に流してください）', current_schema();
+  END IF;
+END
+$$;
+
 -- ---------------------------------------------------------------------
 -- 1. 控え
 -- ---------------------------------------------------------------------
@@ -104,7 +114,7 @@ INSERT INTO msmember (
     id, mcode, sei, mei, kana, tankakbn, mtax, pcode, hcode, daibunrui, chubunrui, tcode1, tcode, sptnkbn,
     del, dmemo, memo, torikbn, sime, site, inday, scde, sscode, mail, mail2, mail3, mail4, mail5,
     created_at, updated_at, lday, created_by, updated_by, shobunrui, htime, ryoate, ntype, tntype, webid,
-    mtgt1, mtgt2, mtgt3, mtgt4, mtgt5, jcode, gadr, jan, seikyuu)
+    mtgt1, mtgt2, mtgt3, mtgt4, mtgt5, jcode, gadr, jan, seikyuu, daihyo, tanto)
 SELECT
     s.id, trim(s.mcode), coalesce(s.sei, 'dummy'), p.mei, s.kana,
     coalesce(s.tankakbn, '1'), coalesce(s.mtax, '0'),
@@ -125,7 +135,7 @@ SELECT
          WHEN l.chokuso THEN '2'
          WHEN l.nadr = 1 THEN '1'
          ELSE '0' END,
-    p.jan, s.seikyuu
+    p.jan, s.seikyuu, nullif(trim(s.daihyo), ''), nullif(trim(s.tanto), '')
   FROM mig_msmember s
   LEFT JOIN mig_msmember_prev p ON p.mcode = trim(s.mcode)
   LEFT JOIN mig_lastjyu l        ON l.mcode = trim(s.mcode)
@@ -144,7 +154,8 @@ ON CONFLICT (id, mcode) DO UPDATE SET
     shobunrui = EXCLUDED.shobunrui, htime = EXCLUDED.htime, ryoate = EXCLUDED.ryoate, ntype = EXCLUDED.ntype,
     tntype = EXCLUDED.tntype, webid = EXCLUDED.webid,
     mtgt1 = EXCLUDED.mtgt1, mtgt2 = EXCLUDED.mtgt2, mtgt3 = EXCLUDED.mtgt3, mtgt4 = EXCLUDED.mtgt4, mtgt5 = EXCLUDED.mtgt5,
-    jcode = EXCLUDED.jcode, gadr = EXCLUDED.gadr, jan = EXCLUDED.jan, seikyuu = EXCLUDED.seikyuu;
+    jcode = EXCLUDED.jcode, gadr = EXCLUDED.gadr, jan = EXCLUDED.jan, seikyuu = EXCLUDED.seikyuu,
+    daihyo = EXCLUDED.daihyo, tanto = EXCLUDED.tanto;
 -- 「ON CONFLICT DO UPDATE command cannot affect row a second time」で止まるときは、
 -- 現行の顧客コードが前後の空白違いで重なっている（CSV を確認）
 
@@ -254,6 +265,7 @@ UNION ALL SELECT '納品書タイプ ntype が帳票タイプマスタに無い�
          GROUP BY 1 ORDER BY 2 DESC) y
 UNION ALL SELECT '新システムにしか無かった顧客（消えた）', count(*)::text FROM mig_msmember_prev p WHERE NOT EXISTS (SELECT 1 FROM msmember m WHERE m.id = :comp AND m.mcode = p.mcode)
 UNION ALL SELECT '新システムにしか無かった住所（消えた）', count(*)::text FROM mig_msmadr_prev p WHERE NOT EXISTS (SELECT 1 FROM msmadr a WHERE a.id = :comp AND a.mcode = p.mcode AND a.eda = p.eda)
+UNION ALL SELECT '代表者名 / ご担当者 / マスタ備考のある顧客', count(daihyo) || ' / ' || count(tanto) || ' / ' || count(nullif(trim(memo), '')) FROM msmember WHERE id = :comp
 UNION ALL SELECT 'webid を戻した顧客', count(*)::text FROM msmember WHERE id = :comp AND nullif(webid, '') IS NOT NULL
 UNION ALL SELECT 'Amazon(408223) の住所 / うち備考 nmemo あり', (SELECT count(*) FROM msmadr WHERE id = :comp AND mcode = '408223') || ' / ' || (SELECT count(*) FROM msmadr WHERE id = :comp AND mcode = '408223' AND nullif(trim(nmemo), '') IS NOT NULL)
 UNION ALL SELECT item, n::text FROM mig_member_result;

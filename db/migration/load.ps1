@@ -36,7 +36,7 @@ $jobs = @(
   @{ File = 'msgoods';   Table = 'mig_msgoods';   Mode = 'header' }
   @{ File = 'msgtanka';  Table = 'mig_msgtanka';  Mode = 'header' }
   @{ File = 'msgzai';    Table = 'mig_msgzai';    Mode = 'header' }
-  @{ File = 'msmember';  Table = 'mig_msmember';  Mode = 'fixed'; Cols = 'id,mcode,sei,kana,tankakbn,mtax,pcode,daibunrui,chubunrui,tcode1,del,dmemo,memo,torikbn,sime,site,inday,scde,sscode,mail,mail2,mail3,mail4,seikyuu' }
+  @{ File = 'msmember';  Table = 'mig_msmember';  Mode = 'fixed'; Cols = 'id,mcode,sei,kana,tankakbn,mtax,pcode,daibunrui,chubunrui,tcode1,del,dmemo,memo,torikbn,sime,site,inday,scde,sscode,mail,mail2,mail3,mail4,seikyuu,daihyo,tanto' }
   @{ File = 'msmadr';    Table = 'mig_msmadr';    Mode = 'ordinal'; Like = 'msmadr' }
   @{ File = 'msvendor';  Table = 'msvendor';      Mode = 'ordinal' }
   @{ File = 'trchoden';  Table = 'trchoden';      Mode = 'ordinal' }

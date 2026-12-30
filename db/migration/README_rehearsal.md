@@ -25,7 +25,7 @@
 | msgoods.csv | msgoods（差分） | goods_1.sql | 現行 GOODS（ファイルレイアウト v322【08】）→ gcode・gtext・jan・unit・tanano・zkbn・gskbn・tkbn。グループ code は追加のときだけ 00TMP |
 | msgtanka.csv | msgtanka（差分） | gtanka_1.sql | ヘッダ＝列名（別名を付けた） |
 | msgzai.csv | msgzai（差分） | gzai_1.sql | 同上 |
-| msmember.csv | msmember（洗い替え） | member_1.sql | 旧 member.sql から受注伝票の結合を外し、seikyuu を追加 |
+| msmember.csv | msmember（洗い替え） | member_1.sql | 旧 member.sql から受注伝票の結合を外し、seikyuu を追加。2026-12-30 に daihyo・tanto を追加（**26 列。前の 24 列の CSV は使えないので出し直す**） |
 | msmadr.csv | msmadr（洗い替え） | memadr_1.sql | |
 | msvendor.csv | msvendor | vendor_1.sql | |
 | trchoden.csv | trchoden（在庫調整） | hakden_1.sql | |
@@ -103,6 +103,37 @@
 5 は 1 ファイルずつなので `-Only trjyumei2` のように失敗したファイルから。ただし同じファイルを 2 回入れると重複するので、
 そのときは 3 からやり直す。
 
+## 新 PC（WSL）で流すとき（2026-12-25。リハーサル 2 回目から）
+
+Windows に psql は入れず、WSL から流す。`load.ps1` の代わりに `load.py` を使う（入れ方は同じ）。番号は上の「当日の手順」の表と同じ。
+`chcp 65001` や別の PC へのコピーは要らない。エラーが出たらそこで止める（`load.py` と 00・02〜06 は、失敗した分が元に戻る）。
+
+```bash
+cd ~/projects/v16/src/db/migration
+CSV=/mnt/c/temp/20261226                  # CSV を置いたフォルダ（C:\temp\20261226）
+LOG=~/projects/v16/work/20261226移行リハ2; mkdir -p "$LOG"
+P="psql -X -P pager=off -v ON_ERROR_STOP=1 -v schema=test"
+L="python3 load.py --dir $CSV --schema test --comp 1"
+
+$L --check                                                        # CSV を調べるだけ（名前・列数・会社・文字コード・作成日時）
+heroku pg:backups:capture -a mwjtables                            # バックアップ（test と public の両方が入る）
+
+time $P -v comp=1 -f 00_clear.sql       > "$LOG/00.txt"           # 3
+time $P -f 01_before_load.sql           > "$LOG/01.txt"           # 4
+time $L --only msgoods,msgtanka,msgzai,msmember,msmadr,msvendor   # 5
+$P -v comp=1 -v dry=1 -f 04_goods.sql   > "$LOG/04_dry.txt"       # 5a（結果を見てから次へ）
+time $P -v comp=1 -f 04_goods.sql       > "$LOG/04.txt"
+time $P -v comp=1 -f 03_member.sql      > "$LOG/03_1.txt"         # 5a'
+time $L --only trchoden,trgtana1,trhatden,trhatmei,trhgnden,trjyuden,trjyumei1,trjyumei2,trsiiden,trsiimei,trmovsub,trmovden,trtenden,trzaiko1,trzaiko2,trzaiko3,trseikyu,trnyuden,trnyusub   # 5b
+time $P -v comp=1 -f 02_after_load.sql  > "$LOG/02.txt"           # 6
+time $P -v comp=1 -f 03_member.sql      > "$LOG/03_2.txt"         # 7
+time $P -v comp=1 -f 05_finish.sql      > "$LOG/05.txt"           # 10
+$P -f ~/projects/v16/work/20261101_msmember_webid_test.sql > "$LOG/webid.txt"   # 11
+```
+
+- 投入の前に、Heroku の DB のメンテナンスの予定を見る（`heroku pg:info -a mwjtables`）。2027-01-01 4:30〜8:30（日本時間）は流さない
+- 未来の日付の受注: 3624064 は入荷待ちで正しい（2026-12-25 ユーザー確認）。ほかの 4 件（3402624・3623279・3624153・3623474）は現行で直したので、05 の「受注日の範囲」で確かめる
+
 ## 顧客マスタの補完（03_member.sql）
 
 現行の顧客マスタに無い項目は、新システムに入れた受注伝票の **受注先（mcode）ごとの最新の 1 件**（取消・返品を除く。受注日 → 伝票番号の新しい順。受注日が未来の伝票は、ほかに伝票が無いときだけ使う）から取る。
@@ -111,6 +142,7 @@
 |---|---|
 | tcode 内勤担当 / hcode 配送 / jcode 受注方法 / shobunrui 小分類 | 最新の受注伝票の値 |
 | pcode 入金予定 | 現行の顧客マスタの値。未設定（空か 0）の顧客だけ、入金予定のある最新の受注伝票の値（2026-12-20 決定） |
+| memo マスタ備考 / daihyo 代表者名 / tanto ご担当者 | 現行のフリー項目の 得意先名２（FMEMO1）/ 代表者名（FMEMO2）/ ご担当者（FMEMO3）。前はつないで memo に入れていた |
 | ntype 納品書タイプ | 自分宛て（納品先 = 受注先）の最新の受注伝票の帳票タイプ（buntype） |
 | tntype 直送納品書タイプ | 別の納品先の最新の受注伝票の帳票タイプ |
 | gadr 納品先の初期値 | 最新が直送なら 2、その他住所なら 1、それ以外 0 |
@@ -119,6 +151,8 @@
 | Amazon（408223） | 受注取込と同じ値にそろえる（納品書タイプ 10・配送 7・受注方法 10） |
 
 旧 member.sql は納品先（ncode）で最新の受注伝票を取っていたが、受注伝票画面は受注先の顧客マスタから初期値を出すので受注先に変えた。
+代表者名・ご担当者を入れるには、**流す前に `db/20261230_member_daihyo_tanto.sql` を test と public の両方で済ませておく**。test に無いと 03 が止まり、
+public だけに無いと 06（test → public）でこの 2 列が写らない。新システムで先に入れた値は、現行の値で上書きされる。
 新システムにしか無かった顧客・住所は消える（03 の最後に一覧が出る）。必要なものは現行に登録してから次のリハーサルで入れる。
 
 ## Web会員ID（手順 11）
