@@ -7,6 +7,7 @@ import { ComponentPortal } from '@angular/cdk/portal';
 import { MatSpinner } from '@angular/material/progress-spinner';
 import { MatDialog, MatDialogConfig } from "@angular/material/dialog";
 import { Apollo } from 'apollo-angular';
+import { Subscription } from 'rxjs';
 import * as Query from './queries.mstg';
 import * as AutoKana from 'vanilla-autokana';
 import { GdstblComponent, TnkAction } from './gdstbl.component';
@@ -101,6 +102,9 @@ export class MstgoodsComponent extends BeforeunloadBase implements OnInit, After
     return this.form.controls as Record<GoodsGroupField, AbstractControl>;
   }
   mode: number = 3;
+  /** 表示中の商品の読込（コードの確認と、中身）。別の商品を読むとき、前の読込の結果が後から入らないように止める */
+  private codeSub?: Subscription;
+  private grpSub?: Subscription;
   rows: FormArray = this.fb.array([]);
   rows2: FormArray = this.fb.array([]);
   overlayRef = this.overlay.create({
@@ -260,8 +264,12 @@ export class MstgoodsComponent extends BeforeunloadBase implements OnInit, After
     }
     if (grpcd) {
       grpcd = this.usrsrv.convUpper(grpcd);
-      this.apollo.watchQuery<GgroupCodeResult>({
+      this.codeSub?.unsubscribe();
+      this.grpSub?.unsubscribe();
+      this.codeSub = this.apollo.watchQuery<GgroupCodeResult>({
         query: Query.GetMast0,
+        // 毎回データベースから読む（一度開いた商品は、保存した後に読み直しても保存前の内容が出ていた）
+        fetchPolicy: 'network-only',
         variables: {
           id: this.usrsrv.compid,
           code: grpcd
@@ -287,14 +295,19 @@ export class MstgoodsComponent extends BeforeunloadBase implements OnInit, After
               this.usrsrv.toastWar("商品グループコード" + lcgrpcd + "は登録済です。新規登録ボタンからやり直してください");
               this.mode = 3;
             }
-            this.apollo.watchQuery<GgroupResult>({
+            this.grpSub?.unsubscribe();
+            this.grpSub = this.apollo.watchQuery<GgroupResult>({
               query: Query.GetMast1,
+              fetchPolicy: 'network-only',
               variables: {
                 id: this.usrsrv.compid,
                 grpcd: lcgrpcd
               },
             }).valueChanges
-              .subscribe(({ data }) => {
+              .subscribe(({ data, loading }) => {
+                if (loading) {
+                  return;
+                }
                 this.form.reset();
                 if (!data) {
                   this.overlayRef.detach();
@@ -333,6 +346,10 @@ export class MstgoodsComponent extends BeforeunloadBase implements OnInit, After
                 this.overlayRef.detach();
               });
           }
+        }, (error) => {
+          this.usrsrv.toastErr("読込エラー", "ブラウザを再起動しても直らなければ、連絡を！");
+          console.log('error query get_grpcode', error);
+          this.overlayRef.detach();
         });
     }
   }

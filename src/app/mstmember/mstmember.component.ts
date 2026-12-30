@@ -8,6 +8,7 @@ import { ComponentPortal } from '@angular/cdk/portal';
 import { MatSpinner } from '@angular/material/progress-spinner';
 import { MatDialog, MatDialogConfig } from "@angular/material/dialog";
 import { Apollo } from 'apollo-angular';
+import { Subscription } from 'rxjs';
 import * as Query from './queries.mstm';
 import { UserService } from './../services/user.service';
 import { BunruiService } from './../services/bunrui.service';
@@ -102,6 +103,8 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
   }
   mcd: string = "";
   mode: number = 3;
+  /** 表示中の顧客の読込。別の顧客を読むとき、前の読込の結果が後から入らないように止める */
+  private memberSub?: Subscription;
 
   gadrVal: Sval[] = [
     { value: "0", viewval: "基本住所", dis: false },
@@ -286,8 +289,11 @@ export class MstmemberComponent extends BeforeunloadBase implements OnInit, Afte
       if (!this.overlayRef.hasAttached()) {
         this.overlayRef.attach(new ComponentPortal(MatSpinner));
       }
-      this.apollo.watchQuery<MemberResult>({
+      this.memberSub?.unsubscribe();
+      this.memberSub = this.apollo.watchQuery<MemberResult>({
         query: Query.GetMast1,
+        // 毎回データベースから読む（一度開いた顧客は、保存した後に読み直しても保存前の内容が出ていた）
+        fetchPolicy: 'network-only',
         variables: {
           id: this.usrsrv.compid,
           mcd: mcode
