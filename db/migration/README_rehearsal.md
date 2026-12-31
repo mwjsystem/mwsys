@@ -39,7 +39,7 @@
 | trtenden.csv | trtenden | tenden_1.sql | |
 | trzaiko1.csv / trzaiko2.csv / trzaiko3.csv | trzaiko | zaiko_1.sql | 日付で 3 回出す（1: 2000-01-01〜2014-12-31、2: 2015-01-01〜2023-06-30、3: 2023-07-01 以降）。受注残は全期間の受注−出荷の合計なので、古い分も要る（2026-11-29 決定） |
 | trseikyu.csv | trseikyu（trseikyu_load 経由） | seikyu_1.sql | |
-| trnyuden.csv / trnyusub.csv | trnyuden / trnyusub | `work\移行用SQL\入金伝票.xlsm` | ID 1 だけで出す |
+| trnyuden.csv / trnyusub.csv | trnyuden / trnyusub | nyuden_1.sql / nyusub_1.sql | 全期間。先に check_nyuden_1.sql で件数と、入らない行が無いかを見る。`入金伝票.xlsm` は**使わない**（2025 年以降だけ・見出しが無く先頭の行が欠ける・最後の明細が欠ける・実行すると public の採番 ndenno を書き換える。1 回目はこれで出したので、2024 年以前の入金が入っていない） |
 | （CSV なし） | trjyumzai（受注明細の構成品） | 05_finish.sql で作る | 現行に無い。投入した受注明細と msgzai から（旧 trjyumzai.sql と同じ条件） |
 | （CSV なし） | trjyumzai 以外の新システムだけの伝票 | 00_clear.sql で消す | 出荷キープ・未収・加工指示・棚卸入力・仕入チェック・受注履歴（テスト期間の入力） |
 
@@ -83,7 +83,7 @@
 | # | 作業 | コマンド | 時間 |
 |---|---|---|---|
 | 1 | 現行の入力を止める（本番のときだけ） | | |
-| 2 | 現行から CSV を出す（oracle/*.sql、入金伝票.xlsm） | `C:\temp\<日付>\` に置く | |
+| 2 | 現行から CSV を出す（oracle/*.sql） | `C:\temp\<日付>\` に置く | |
 | 3 | 会社の伝票・仕入先を消す | `psql -X -v schema=test -v comp=1 -f 00_clear.sql` | |
 | 4 | 受け皿の表を作る・操作ログのトリガーを止める | `psql -X -v schema=test -f 01_before_load.sql` | |
 | 5 | CSV を入れる（マスタだけ） | `.\load.ps1 -CsvDir C:\temp\<日付> -Schema test -Comp 1 -Only msgoods,msgtanka,msgzai,msmember,msmadr,msvendor` | |
@@ -214,7 +214,7 @@ public の商品マスタに test より新しい手入力がある場合（サ�
 | jyumei_2.sql | denno で分けない（trjyumei1.csv の 1 本。多ければ分けて trjyumei2/3.csv に） |
 | zaiko_2.sql・tana_2.sql | 倉庫の絞り込みなし。在庫はマーシャルと同じく日付で 3 本（trzaiko1/2/3.csv）。tana は旧 tana2.sql の条件 id = 2 を 32 に直した |
 | goods_2.sql | 追加する商品のグループ 00TMP を、新 ID 2 の商品グループマスタに先に作っておく（comp2_masters.sql が作る） |
-| nyuden_2.sql・nyusub_2.sql | 入金伝票。`入金伝票.xlsm` は ID 1 だけなので SQL にした（出力は trnyuden.csv・trnyusub.csv。同じ形） |
+| nyuden_2.sql・nyusub_2.sql | 入金伝票。ID 1 版と同じ形（2026-12-31 に ID 1 版も作った） |
 
 ### 先にビューを直す（db/20261214_vgstana_comp.sql）
 

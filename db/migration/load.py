@@ -154,6 +154,8 @@ def main():
             elif len(header) > len(allc) and allc:
                 problems.append(f'{name}.csv: 列数 {len(header)} が {table} の {len(allc)} より多い')
             cols, rest = allc[:len(header)], allc[len(header):]
+        if header[0].strip().isdigit():
+            problems.append(f'{name}.csv: 1 行目に見出しが無い（1 行目は読み飛ばすので、データが 1 行欠ける）')
         if n == 0:
             problems.append(f'{name}.csv: 1 行もありません')
         if bad:
