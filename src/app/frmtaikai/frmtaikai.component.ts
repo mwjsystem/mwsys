@@ -94,7 +94,7 @@ export class FrmtaikaiComponent implements OnInit {
   }
 
   get canSale(): boolean {
-    return !!this.t && !this.t.err && this.missing == 0 && !!this.scode && !!this.saleDay && !this.busy && this.sum('sales') > 0 && !!this.mname;
+    return !!this.t && !this.t.err && this.missing == 0 && !!this.scode && !!this.saleDay && !this.busy && this.sum('sales') > 0 && !!this.mname && !!this.t.daibunrui && !!this.t.tcode1;
   }
 
   get canBack(): boolean {

@@ -226,11 +226,16 @@ export class TaikaiService {
     if (sold.length > 0 && (!m || m.del)) {
       throw new Error('受注先 ' + t.mcode + ' が顧客マスタにありません');
     }
-    // 大分類は必須（大会リストの欄 → 無ければ顧客マスタ）。部門は大会売上なので 062 固定。売上報告などの集計に使う
-    const daibunrui = nz(t.daibunrui) ?? nz(m?.daibunrui);
+    // 大分類・担当者は大会リストの欄だけを使う。大会用の顧客のマスタの値は大会ごとの値と違うことがあるので、空のときに補わない。
+    // 部門は大会売上なので 062 固定。売上報告などの集計に使う
+    const daibunrui = nz(t.daibunrui);
     const chubunrui = TAIKAI_BUMON;
     if (sold.length > 0 && !daibunrui) {
-      throw new Error('大分類がありません。大会リストの大分類の欄に入れるか、受注先の顧客マスタに入れてください');
+      throw new Error('大分類のコードがありません（空か #N/A）。大会リストの大分類の欄を直して、読み込み直してください');
+    }
+    const tcode1 = nz(t.tcode1);
+    if (sold.length > 0 && !tcode1) {
+      throw new Error('担当者のコードがありません（空か #N/A）。大会リストの担当者Cd の欄を直して、読み込み直してください');
     }
 
     const st = await this.stksrv.check([...new Set(t.items.filter(i => i.sales > 0 || i.stock > 0).map(i => i.gcode))]);
@@ -312,7 +317,7 @@ export class TaikaiService {
       variables['jyumzai'] = r.mzai;
       variables['jyuden'] = {
         id, denno: jdenno, day, uday: day, sday: day, yday: day, mcode: m.mcode, scde: nz(m.scde) ?? m.mcode, ncode: m.mcode, nadr, scode,
-        tcode: nz(m.tcode), tcode1: nz(t.tcode1) ?? nz(m.tcode1), daibunrui, chubunrui, shobunrui: nz(m.shobunrui),
+        tcode: nz(m.tcode), tcode1, daibunrui, chubunrui, shobunrui: nz(m.shobunrui),
         jcode: TK_JCODE, pcode: TK_PCODE, hcode: await this.hcode(), buntype, skbn: '0', torikbn: false,
         dmemo: this.memo(t, '売上'), omemo: nz(['配達前要連絡', t.okuriMemo].filter(e => e).join(' ')),
         gtotalzn, soryozn, tesuzn, nebikizn, taxtotal, total: gtotalzn + soryozn + tesuzn + nebikizn + taxtotal, total8, total10, genka,
